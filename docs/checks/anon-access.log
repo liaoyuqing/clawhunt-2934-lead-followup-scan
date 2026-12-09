@@ -1,21 +1,23 @@
-# 匿名可读实测（无任何凭据；curl 默认不发送 Authorization 头）
-# 采集时间 2026-12-10 07:04 +08:00；第 6 轮改造后重推（远端 main 62 个受版本控制文件）
+# 匿名可读实测（无任何凭据；curl 默认不发送鉴权头）
+# 采集时间 2026-12-10 07:49 +08:00；第 7 轮改造后重推（远端 main 61 个受版本控制文件）
 
-https://github.com/liaoyuqing/clawhunt-2934-lead-followup-scan  ->  HTTP 200
 https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/README.md  ->  HTTP 200
-https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/crm/jobs/scan.py  ->  HTTP 200（含 dedup_key 与 ON CONFLICT DO NOTHING）
-https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0004_crm_outbox_dedup_key.py  ->  HTTP 200
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/crm/jobs/scan.py  ->  HTTP 200（dedup_key / on_conflict 命中 0 次）
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0003_crm_outbox.py  ->  HTTP 200
 https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/scripts/offline_dedup_demo.py  ->  HTTP 200
 https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/docs/checks/ac-states.log  ->  HTTP 200
 https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/docs/evidence/ac-states-ac4.png  ->  HTTP 200
 https://codeload.github.com/liaoyuqing/clawhunt-2934-lead-followup-scan/tar.gz/refs/heads/main  ->  HTTP 200（tar.gz 可匿名下载）
+https://api.github.com/repos/liaoyuqing/clawhunt-2934-lead-followup-scan  ->  HTTP 200（公开仓库元数据）
+https://github.com/liaoyuqing/clawhunt-2934-lead-followup-scan  ->  curl 在本机取 HTML 页面超时（同一网络下 raw/codeload/api 全 200，仓库元数据公开）
 
-# 已废弃实现确已从远端消失
-远端 alembic/versions 下第 6 轮删除的旧 0004 迁移（记录已发时限的第二列）按原路径访问  ->  HTTP 404
-远端 alembic/versions 下已废弃的窗口代数迁移（0005）按原路径访问  ->  HTTP 404
+# 已废弃实现确已从远端消失（raw 有 CDN 缓存，内容接口为准）
+https://api.github.com/repos/.../contents/alembic/versions/20261209_0004_crm_outbox_dedup_key.py  ->  HTTP 404
+https://api.github.com/repos/.../contents/alembic/versions/20261209_0005_lead_followup_window.py  ->  HTTP 404
 
 # 远端树与本地一致
-git ls-tree -r --name-only origin/main  ->  62 个文件（blob 62，truncated=false）
-alembic/versions  ->  0001 / 0002 / 0003 / 0004_crm_outbox_dedup_key
-codeload tarball 解包  ->  62 个文件，与本地工作区逐文件 SHA256（CRLF 归一后）62/62 相同
-tarball 全新解包跑 pytest  ->  75 passed，退出码 0（两次实测 166.69s / 192.90s）
+远端 main 树（.../git/trees/fd951ccd...?recursive=1，truncated=false）  ->  61 个 blob
+git ls-tree -r HEAD --name-only  ->  61 个文件，与远端逐路径一一对应（missing 0 / extra 0）
+alembic/versions  ->  0001 / 0002 / 0003（0004、0005 已删）
+codeload tarball 解包  ->  61 个文件，1,118,583 字节
+tarball 全新解包跑 pytest  ->  73 passed，退出码 0（2026-12-10 07:52，211.44s）
