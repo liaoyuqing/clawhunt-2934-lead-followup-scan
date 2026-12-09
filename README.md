@@ -184,7 +184,7 @@ payload 字段（`tests/test_ac1_levels.py::test_ac1_payload_fields_complete` �
 | 处理条数 | 10000 | 10000 |
 | 事件条数 | 10000 | 10000 |
 | 批次数 | 20 | 500/批 |
-| 单次运行耗时 | **9471 ms**（AC 证据脚本内输出）；多次独立运行 7800 / 8374 / 9287 / 9350 / 9471 ms，最慢占预算 16% | < 60000 ms |
+| 单次运行耗时 | **9417 ms**（AC 证据脚本内输出）；多次独立运行 7800 / 8374 / 9287 / 9350 / 9417 ms，最慢占预算 16% | < 60000 ms |
 
 原始输出（`docs/checks/ac4-perf.log`、`docs/checks/summary.json` 的 `ac4_perf`）：
 ```
@@ -238,8 +238,8 @@ AC3 的双实例证据由 `scripts/ac_evidence.py` 现场跑：先启动实例 A
 | `docs/evidence/ac-states.png` | AC 实测数据页整页截图 |
 | `docs/evidence/ac-states-ac1.png` | AC1 区块截图（三档事件各 1 条，payload 分钟数 30/1800/4800） |
 | `docs/evidence/ac-states-ac2.png` | AC2 区块截图（总数 1 → 2 → 2，`overdue_level_notified`=2，末行「时限被改写后补发 L1」） |
-| `docs/evidence/ac-states-ac3.png` | AC3 区块截图（completed/locked、退出码 0/0、事件 20000、TTL 239961ms） |
-| `docs/evidence/ac-states-ac4.png` | AC4 区块截图（processed 10000、elapsed 9471ms、退出码 0） |
+| `docs/evidence/ac-states-ac3.png` | AC3 区块截图（completed/locked、退出码 0/0、事件 20000、TTL 239967ms） |
+| `docs/evidence/ac-states-ac4.png` | AC4 区块截图（processed 10000、elapsed 9417ms、退出码 0） |
 
 重新生成：
 

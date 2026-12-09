@@ -44,6 +44,7 @@ SECRETS = [
 PATTERNS = [
     (re.compile(re.escape(str(ROOT)) + r"[\\/]", re.IGNORECASE), ""),
     (re.compile(re.escape(str(ROOT)), re.IGNORECASE), "<repo>"),
+    (re.compile(r"[A-Za-z]:\\AI[^\\]*\\\.cache\\[^\s\"']*", re.IGNORECASE), "<venv>"),
     (re.compile(r"[A-Za-z]:\\AI[^\\]*\\ClawHunt-4\\[^\s\"']*", re.IGNORECASE), "<repo>"),
     (re.compile(r"[A-Za-z]:\\Users\\[^\\\s\"']+", re.IGNORECASE), "<home>"),
     (re.compile(re.escape(str(Path.home())), re.IGNORECASE), "<home>"),

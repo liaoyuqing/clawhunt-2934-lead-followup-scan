@@ -179,7 +179,9 @@ def run_job(env: Env, label: str) -> dict[str, object]:
 def clear_lock(env: Env) -> None:
     import redis as redis_lib
 
-    client = redis_lib.Redis.from_url(env.redis_url, decode_responses=True, socket_timeout=5)
+    client = redis_lib.Redis.from_url(
+        env.redis_url, decode_responses=True, socket_timeout=30, socket_connect_timeout=30
+    )
     try:
         client.delete(LOCK_KEY)
     finally:
@@ -330,7 +332,9 @@ def scenario_ac3(env: Env) -> None:
     env_map = env.job_env()
     import redis as redis_lib
 
-    probe = redis_lib.Redis.from_url(env.redis_url, decode_responses=True, socket_timeout=5)
+    probe = redis_lib.Redis.from_url(
+        env.redis_url, decode_responses=True, socket_timeout=30, socket_connect_timeout=30
+    )
 
     def spawn():
         return subprocess.Popen(
@@ -372,7 +376,8 @@ def scenario_ac3(env: Env) -> None:
     ttl = None
     import redis as redis_lib
 
-    client = redis_lib.Redis.from_url(env.redis_url, decode_responses=True, socket_timeout=5)
+    client = redis_lib.Redis.from_url(env.redis_url, decode_responses=True, socket_timeout=30,
+        socket_connect_timeout=30)
     try:
         clear_lock(env)
         client.set(LOCK_KEY, "probe", px=240_000)

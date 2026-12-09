@@ -1,5 +1,5 @@
 ============================= test session starts =============================
-platform win32 -- Python 3.11.16, pytest-8.4.2, pluggy-1.7.0 -- E:\AI接单\.cache\deps\py\7799e3e174d5\Scripts\python.exe
+platform win32 -- Python 3.11.16, pytest-8.4.2, pluggy-1.7.0 -- <venv>
 rootdir: <repo>
 configfile: pyproject.toml
 testpaths: tests

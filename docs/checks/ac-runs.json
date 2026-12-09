@@ -4,11 +4,11 @@
       "label": "AC1 三条线索 30m/30h/80h",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":1,\"elapsed_ms\":998,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":1,\"L3\":1},\"events_total\":3,\"outcome\":\"completed\",\"processed\":3,\"scanned\":3,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":1,\"elapsed_ms\":999,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":1,\"L3\":1},\"events_total\":3,\"outcome\":\"completed\",\"processed\":3,\"scanned\":3,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 1,
-        "elapsed_ms": 998,
+        "elapsed_ms": 999,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 1,
@@ -25,20 +25,20 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 1762,
+      "wall_ms": 1643,
       "stderr_tail": [
-        "2026-12-10 03:31:10,588 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":998,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":1,\"L3\":1},\"events_total\":3,\"outcome\":\"completed\",\"processed\":3,\"scanned\":3,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:02:22,202 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":999,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":1,\"L3\":1},\"events_total\":3,\"outcome\":\"completed\",\"processed\":3,\"scanned\":3,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
       "label": "AC2 连续第 1 次运行",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":1,\"elapsed_ms\":1035,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":1,\"elapsed_ms\":941,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 1,
-        "elapsed_ms": 1035,
+        "elapsed_ms": 941,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 1,
@@ -55,20 +55,20 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 1742,
+      "wall_ms": 1573,
       "stderr_tail": [
-        "2026-12-10 03:31:15,508 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":1035,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:02:27,864 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":941,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
       "label": "AC2 连续第 2 次运行",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":1,\"elapsed_ms\":1098,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":1,\"elapsed_ms\":855,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 1,
-        "elapsed_ms": 1098,
+        "elapsed_ms": 855,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 0,
@@ -85,20 +85,20 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 1864,
+      "wall_ms": 1522,
       "stderr_tail": [
-        "2026-12-10 03:31:17,360 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":1098,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:02:29,411 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":855,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
       "label": "AC2 连续第 3 次运行",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":1,\"elapsed_ms\":989,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":1,\"elapsed_ms\":922,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 1,
-        "elapsed_ms": 989,
+        "elapsed_ms": 922,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 0,
@@ -115,20 +115,20 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 1714,
+      "wall_ms": 1564,
       "stderr_tail": [
-        "2026-12-10 03:31:19,064 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":989,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:02:30,978 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":922,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
       "label": "AC2 跨到 L2 等级后运行",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":1,\"elapsed_ms\":943,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":1,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":1,\"elapsed_ms\":918,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":1,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 1,
-        "elapsed_ms": 943,
+        "elapsed_ms": 918,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 0,
@@ -145,20 +145,20 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 1589,
+      "wall_ms": 1621,
       "stderr_tail": [
-        "2026-12-10 03:31:22,020 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":943,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":1,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:02:33,718 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":918,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":1,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
       "label": "AC2 L2 上再跑一次",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":1,\"elapsed_ms\":905,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":1,\"elapsed_ms\":939,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 1,
-        "elapsed_ms": 905,
+        "elapsed_ms": 939,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 0,
@@ -175,20 +175,20 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 1566,
+      "wall_ms": 1596,
       "stderr_tail": [
-        "2026-12-10 03:31:25,165 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":905,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:02:37,107 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":939,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":1,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
       "label": "AC2 时限被改写但未清空去重列",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":1,\"elapsed_ms\":965,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":1,\"elapsed_ms\":998,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 1,
-        "elapsed_ms": 965,
+        "elapsed_ms": 998,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 1,
@@ -205,20 +205,20 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 1610,
+      "wall_ms": 1665,
       "stderr_tail": [
-        "2026-12-10 03:31:28,495 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":965,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:02:40,554 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":998,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
       "label": "AC2 时限重置回上一窗口的同一个值",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":1,\"elapsed_ms\":1204,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":1,\"elapsed_ms\":1086,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 1,
-        "elapsed_ms": 1204,
+        "elapsed_ms": 1086,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 1,
@@ -235,9 +235,9 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 2052,
+      "wall_ms": 1693,
       "stderr_tail": [
-        "2026-12-10 03:31:33,824 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":1204,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:02:44,736 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":1,\"elapsed_ms\":1086,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":1,\"L2\":0,\"L3\":0},\"events_total\":1,\"outcome\":\"completed\",\"processed\":1,\"scanned\":1,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
@@ -245,7 +245,7 @@
       "exit_code": 0,
       "summary": {
         "batches": 40,
-        "elapsed_ms": 18752,
+        "elapsed_ms": 18069,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 20000,
@@ -263,7 +263,7 @@
         }
       },
       "stderr_tail": [
-        "2026-12-10 03:31:58,337 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":40,\"elapsed_ms\":18752,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":20000,\"L2\":0,\"L3\":0},\"events_total\":20000,\"outcome\":\"completed\",\"processed\":20000,\"scanned\":20000,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:03:08,369 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":40,\"elapsed_ms\":18069,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":20000,\"L2\":0,\"L3\":0},\"events_total\":20000,\"outcome\":\"completed\",\"processed\":20000,\"scanned\":20000,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     },
     {
@@ -271,7 +271,7 @@
       "exit_code": 0,
       "summary": {
         "batches": 0,
-        "elapsed_ms": 231,
+        "elapsed_ms": 227,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 0,
@@ -286,19 +286,19 @@
         "skipped": 0
       },
       "stderr_tail": [
-        "2026-12-10 03:31:40,831 INFO crm.jobs.lead_followup_scan skip_locked key=crm:lock:lead_followup_scan ttl_ms=240000 elapsed_ms=231",
-        "2026-12-10 03:31:40,831 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":0,\"elapsed_ms\":231,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"lock_key\":\"crm:lock:lead_followup_scan\",\"outcome\":\"locked\",\"processed\":0,\"scanned\":0,\"skipped\":0}"
+        "2026-12-10 04:02:51,438 INFO crm.jobs.lead_followup_scan skip_locked key=crm:lock:lead_followup_scan ttl_ms=240000 elapsed_ms=227",
+        "2026-12-10 04:02:51,438 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":0,\"elapsed_ms\":227,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":0,\"L2\":0,\"L3\":0},\"events_total\":0,\"lock_key\":\"crm:lock:lead_followup_scan\",\"outcome\":\"locked\",\"processed\":0,\"scanned\":0,\"skipped\":0}"
       ]
     },
     {
       "label": "AC4 10000 条逾期线索单次运行",
       "exit_code": 0,
       "stdout_lines": [
-        "{\"batches\":20,\"elapsed_ms\":9471,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":10000,\"L2\":0,\"L3\":0},\"events_total\":10000,\"outcome\":\"completed\",\"processed\":10000,\"scanned\":10000,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "{\"batches\":20,\"elapsed_ms\":9417,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":10000,\"L2\":0,\"L3\":0},\"events_total\":10000,\"outcome\":\"completed\",\"processed\":10000,\"scanned\":10000,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ],
       "summary": {
         "batches": 20,
-        "elapsed_ms": 9471,
+        "elapsed_ms": 9417,
         "event": "crm.lead.followup_scan",
         "events": {
           "L1": 10000,
@@ -315,9 +315,9 @@
           "l3_minutes": 4320
         }
       },
-      "wall_ms": 10459,
+      "wall_ms": 10128,
       "stderr_tail": [
-        "2026-12-10 03:32:15,655 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":20,\"elapsed_ms\":9471,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":10000,\"L2\":0,\"L3\":0},\"events_total\":10000,\"outcome\":\"completed\",\"processed\":10000,\"scanned\":10000,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
+        "2026-12-10 04:03:22,844 INFO crm.jobs.lead_followup_scan scan_summary {\"batches\":20,\"elapsed_ms\":9417,\"event\":\"crm.lead.followup_scan\",\"events\":{\"L1\":10000,\"L2\":0,\"L3\":0},\"events_total\":10000,\"outcome\":\"completed\",\"processed\":10000,\"scanned\":10000,\"skipped\":0,\"thresholds\":{\"l2_minutes\":1440,\"l3_minutes\":4320}}"
       ]
     }
   ],
@@ -389,7 +389,7 @@
       "ac": "AC2",
       "item": "时限被改写（未调 reset）后新窗口的 L1",
       "expected": "新窗口补发 L1：本轮新增 1 条 L1 事件，等级序列 1,1,2",
-      "actual": "改写前列值=2、记录时限≠当前时限=True；本轮新增 1 条，等级序列 1,1,2",
+      "actual": "改写前列值=2、窗口代数=2、已发窗口代数=1；本轮新增 1 条，等级序列 1,1,2",
       "evidence": "docs/evidence/ac-states.html#ac2"
     },
     {
@@ -424,7 +424,7 @@
       "ac": "AC3",
       "item": "锁 TTL",
       "expected": "240000ms（4 分钟）",
-      "actual": "实测 239961ms",
+      "actual": "实测 239967ms",
       "evidence": "docs/evidence/ac-states.html#ac3"
     },
     {
@@ -438,7 +438,7 @@
       "ac": "AC4",
       "item": "单次运行耗时",
       "expected": "小于 60000ms",
-      "actual": "9471ms",
+      "actual": "9417ms",
       "evidence": "docs/evidence/ac-states.html#ac4"
     },
     {
