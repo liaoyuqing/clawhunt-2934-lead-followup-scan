@@ -271,7 +271,7 @@ def scenario_ac2(env: Env) -> None:
     env.sql("update crm_lead set follow_up_due_at = :due where id = :id",
             {"due": new_due, "id": lead_id})
     stale = env.sql(
-        "select overdue_level_notified, overdue_notified_due_at, follow_up_due_at "
+        "select overdue_level_notified, overdue_notified_window, follow_up_window "
         "from crm_lead where id = :id", {"id": lead_id}
     ).one()
     run = run_job(env, "AC2 时限被改写但未清空去重列")
@@ -280,7 +280,7 @@ def scenario_ac2(env: Env) -> None:
     ).scalars().all()
     record("AC2", "时限被改写（未调 reset）后新窗口的 L1",
            "新窗口补发 L1：本轮新增 1 条 L1 事件，等级序列 1,1,2",
-           f"改写前列值={stale[0]}、记录时限≠当前时限={stale[1] != stale[2]}；"
+           f"改写前列值={stale[0]}、窗口代数={stale[2]}、已发窗口代数={stale[1]}；"
            f"本轮新增 {run['summary'].get('events_total')} 条，等级序列 {','.join(levels_after)}",
            "docs/evidence/ac-states.html#ac2")
 

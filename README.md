@@ -234,6 +234,7 @@ AC3 的双实例证据由 `scripts/ac_evidence.py` 现场跑：先启动实例 A
 | `docs/checks/offline-window.log` | `scripts/offline_window_demo.py` 的原始输出（纯标准库、不连库的离线自验） |
 | `docs/checks/summary.json` | 机器可读汇总（通过数、退出码、耗时、脱敏退出码） |
 | `docs/checks/sanitize.log` | 日志脱敏（本机路径、连接串口令、IP → 待填示例值）的原始输出 |
+| `docs/checks/anon-access.log` | 匿名（无凭据）读取仓库页 / raw / codeload 的 HTTP 状态实测 |
 | `docs/evidence/ac-states.png` | AC 实测数据页整页截图 |
 | `docs/evidence/ac-states-ac1.png` | AC1 区块截图（三档事件各 1 条，payload 分钟数 30/1800/4800） |
 | `docs/evidence/ac-states-ac2.png` | AC2 区块截图（总数 1 → 2 → 2，`overdue_level_notified`=2，末行「时限被改写后补发 L1」） |

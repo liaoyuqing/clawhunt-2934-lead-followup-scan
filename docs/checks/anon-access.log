@@ -1,0 +1,11 @@
+# 匿名可读实测（无任何凭据；curl 默认不发送 Authorization 头）
+# 采集时间 2026-12-10 03:57:44+08:00；仓库页首次 000 为网络抖动，03:59 重试 -> 200
+
+https://github.com/liaoyuqing/clawhunt-2934-lead-followup-scan  ->  HTTP 200（重试一次）
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/README.md  ->  HTTP 200
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0005_lead_followup_window.py  ->  HTTP 200
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/docs/checks/ac-states.log  ->  HTTP 200
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/docs/evidence/ac-states-ac2.png  ->  HTTP 200
+https://codeload.github.com/liaoyuqing/clawhunt-2934-lead-followup-scan/tar.gz/refs/heads/main  ->  HTTP 200
+
+api trees/main  ->  head=5a32ab2aeb83d1d9aeb724b192477e838b6fb68e truncated=False blobs=64
