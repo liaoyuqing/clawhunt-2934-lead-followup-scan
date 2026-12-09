@@ -29,17 +29,13 @@ def make_lead(
     notified_due_at: dt.datetime | None = None,
     due_at: dt.datetime | None = None,
     deleted: bool = False,
-    follow_up_window: int = 0,
-    notified_window: int | None = None,
 ) -> dict[str, object]:
     if due_at is None and minutes_overdue is not None:
         due_at = FROZEN_NOW - dt.timedelta(minutes=minutes_overdue)
-    # notified 预置为「已在本窗口发过」：notified_due_at 默认与 due 相同、
-    # 已发代数默认等于当前代数，与迁移 0005 的回填语义一致。
+    # notified 预置为「已在本时限发过」：notified_due_at 默认与 due 相同，
+    # 与「在哪个时限上发出的等级」一致，避免被误判成新时限。
     if notified is not None and notified_due_at is None:
         notified_due_at = due_at
-    if notified is not None and notified_window is None:
-        notified_window = follow_up_window
     return {
         "id": lead_id or uuid.uuid4(),
         "org_id": ORG,
@@ -48,8 +44,6 @@ def make_lead(
         "status": status,
         "follow_up_due_at": due_at,
         "overdue_level_notified": notified,
-        "follow_up_window": follow_up_window,
-        "overdue_notified_window": notified_window,
         "overdue_notified_due_at": notified_due_at,
         "created_at": FROZEN_NOW - dt.timedelta(days=7),
         "updated_at": FROZEN_NOW - dt.timedelta(days=7),

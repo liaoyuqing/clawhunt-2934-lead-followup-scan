@@ -1,5 +1,5 @@
 server: PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
-schema: ev_mig_5b4910be
+schema: ev_mig_a84a7fe1
 
 columns:
   crm_lead.id uuid null=NO
@@ -14,8 +14,6 @@ columns:
   crm_lead.deleted_at timestamp with time zone null=YES
   crm_lead.overdue_level_notified smallint null=YES
   crm_lead.overdue_notified_due_at timestamp with time zone null=YES
-  crm_lead.follow_up_window bigint null=NO
-  crm_lead.overdue_notified_window bigint null=YES
   crm_outbox.id uuid null=NO
   crm_outbox.org_id uuid null=NO
   crm_outbox.event_type character varying null=NO

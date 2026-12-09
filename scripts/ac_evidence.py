@@ -267,45 +267,46 @@ def scenario_ac2(env: Env) -> None:
            f"总数 {count2}，本轮新增 {run['summary'].get('events_total')}",
            "docs/evidence/ac-states.html#ac2")
 
-    # 漏报回归：把跟进时限改成另一段已经逾期的窗口，但**不清空** overdue_level_notified（仍为 2）。
-    # 旧实现会认为「已发 L2，L1 更低不必发」，导致新窗口一条事件都没有；本实现识别出新窗口并补发 L1。
-    new_due = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=30)
-    env.sql("update crm_lead set follow_up_due_at = :due where id = :id",
-            {"due": new_due, "id": lead_id})
-    stale = env.sql(
-        "select overdue_level_notified, overdue_notified_window, follow_up_window "
-        "from crm_lead where id = :id", {"id": lead_id}
+    # 主路径：跟进时限被顺延/重置时由 service 清空 overdue_level_notified。
+    # 这里模拟 service.reschedule_follow_up：同一个 UPDATE 里改 due 并清空两列。
+    # 关键点是**重置回上一次发事件时用的同一个值**——只比较 due 值会判成同一窗口，
+    # 靠 service 清空才能让新时限从 L1 重新计发。
+    sent_due = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=30)
+    env.sql(
+        "update crm_lead set follow_up_due_at = :due, overdue_level_notified = null, "
+        "overdue_notified_due_at = null where id = :id",
+        {"due": sent_due, "id": lead_id},
+    )
+    cleared = env.sql(
+        "select overdue_level_notified, overdue_notified_due_at from crm_lead where id = :id",
+        {"id": lead_id},
     ).one()
-    run = run_job(env, "AC2 时限被改写但未清空去重列")
+    run = run_job(env, "AC2 经 service 重置回同一时限后运行")
     levels_after = env.sql(
         "select payload->>'overdue_level' from crm_outbox order by payload->>'overdue_level'"
     ).scalars().all()
-    record("AC2", "时限被改写（未调 reset）后新窗口的 L1",
-           "新窗口补发 L1：本轮新增 1 条 L1 事件，等级序列 1,1,2",
-           f"改写前列值={stale[0]}、窗口代数={stale[2]}、已发窗口代数={stale[1]}；"
+    record("AC2", "时限重置回上一窗口同一个值后仍补发 L1",
+           "service 清空两列后本轮新增 1 条 L1，等级序列 1,1,2",
+           f"清空后列值={cleared[0]}、已发时限={cleared[1]}；"
            f"本轮新增 {run['summary'].get('events_total')} 条，等级序列 {','.join(levels_after)}",
            "docs/evidence/ac-states.html#ac2")
 
-    # 第二个漏报回归（值比较的死角）：把时限先顺延、再重置回**上一窗口发事件时用的同一个值**。
-    # 只比较 due 值会判成「同一窗口」（值相等），窗口代数则 +2，必须再补发一条 L1。
-    sent_due = new_due
+    # 兜底：调用方绕过 service 直接 UPDATE due（等级列仍留着旧值）。
+    # 已发时限与当前时限不再相等，_claim_levels 的 IS DISTINCT FROM 条件放行，补发 L1。
     env.sql("update crm_lead set follow_up_due_at = :due where id = :id",
-            {"due": dt.datetime.now(dt.UTC) + dt.timedelta(hours=100), "id": lead_id})
-    env.sql("update crm_lead set follow_up_due_at = :due where id = :id",
-            {"due": sent_due, "id": lead_id})
-    same = env.sql(
-        "select follow_up_due_at = overdue_notified_due_at as same_value, "
-        "follow_up_window, overdue_notified_window from crm_lead where id = :id",
-        {"id": lead_id},
+            {"due": dt.datetime.now(dt.UTC) - dt.timedelta(minutes=45), "id": lead_id})
+    stale = env.sql(
+        "select overdue_level_notified, overdue_notified_due_at = follow_up_due_at as same_due "
+        "from crm_lead where id = :id", {"id": lead_id}
     ).one()
-    run = run_job(env, "AC2 时限重置回上一窗口的同一个值")
+    run = run_job(env, "AC2 绕过 service 直接改 due")
     levels_back = env.sql(
         "select payload->>'overdue_level' from crm_outbox "
         "order by payload->>'overdue_level'"
     ).scalars().all()
-    record("AC2", "时限重置回上一窗口的同一个值后仍要补发 L1",
-           "due 与已发时相等但窗口代数前进：本轮新增 1 条 L1，等级序列 1,1,1,2",
-           f"due 与已发时相等={same[0]}、窗口代数={same[1]}、已发窗口代数={same[2]}；"
+    record("AC2", "绕过 service 改 due 时的兜底放行",
+           "已发时限与当前时限不等，本轮新增 1 条 L1，等级序列 1,1,1,2",
+           f"旧等级列={stale[0]}、时限仍相等={stale[1]}；"
            f"本轮新增 {run['summary'].get('events_total')} 条，等级序列 {','.join(levels_back)}",
            "docs/evidence/ac-states.html#ac2")
 

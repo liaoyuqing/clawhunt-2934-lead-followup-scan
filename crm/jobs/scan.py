@@ -29,7 +29,7 @@ DEFAULT_BATCH_SIZE = 500
 
 # VALUES 派生表的列必须保持无 label：给 column() 加 label() 会让 SQLAlchemy 在
 # UPDATE ... FROM (VALUES ...) 里丢掉 FROM 子句（实测编译结果只剩裸列名），
-# 因此这里只声明匿名列，靠 AS claimed (id, level) 提供名字。
+# 因此这里只声明匿名列，靠 AS claimed (id, level, due_at) 提供名字。
 _CLAIMED_COLS = (
     column("id", PgUUID(as_uuid=True)),
     column("level", SmallInteger),
@@ -113,8 +113,6 @@ def _fetch_batch(
             Lead.owner_user_id,
             Lead.follow_up_due_at,
             Lead.overdue_level_notified,
-            Lead.overdue_notified_window,
-            Lead.follow_up_window,
             Lead.overdue_notified_due_at,
         )
         .where(Lead.status.in_(LeadStatus.scanned()))
@@ -153,8 +151,6 @@ def _process_batch(
             level,
             row.overdue_notified_due_at,
             row.follow_up_due_at,
-            row.overdue_notified_window,
-            row.follow_up_window,
         ):
             candidates.append((row.id, level, row.follow_up_due_at))
 
@@ -187,43 +183,36 @@ def needs_notification(
     level: int,
     notified_due_at: dt.datetime | None = None,
     follow_up_due_at: dt.datetime | None = None,
-    notified_window: int | None = None,
-    current_window: int | None = None,
 ) -> bool:
     """去重判定（应用层第一道闸）：未发过、等级升高、或已进入新的跟进时限窗口才发。
 
-    - 已发等级为空 → 发；
-    - 当前窗口代数高于已发事件所属代数 → 时限被改写过，新窗口从 L1 重新计发；
-    - 当前等级高于已发等级 → 发（同一窗口内升级）；
-    - 其余（同一窗口、同级或更低等级）→ 不发。
+    主路径靠 crm.leads.service 在顺延/重置跟进时限时把 overdue_level_notified 清空，
+    清空后这里第一条就命中；下面两条是扫描侧的兜底：
 
-    窗口靠代数（follow_up_window）判定，不比较 due 的绝对值：时限若被重置回一个与
-    上次发事件时相同的值，值相等但代数已 +1，仍能识别为新窗口，不会漏报。
-    只有历史数据（notified_window 为空）才退回按 due 值比较。
+    - 已发等级为空 → 发（本时限内还没发过）；
+    - 当前等级高于已发等级 → 发（同一时限内升级）；
+    - 已发的时限与当前时限不同 → 发（调用方绕过 service 直接改了 due，也要按新窗口从 L1 计发）；
+    - 其余（同一时限、同级或更低等级）→ 不发。
 
     真正的并发兜底在 _claim_levels 的数据库条件更新里；这个函数只做批量预筛，
     避免为已发过的线索生成候选、减少一次 UPDATE 的往返。
     """
-    if notified is not None and notified_window is not None and current_window is not None:
-        if current_window > notified_window:
-            return True
-    elif follow_up_due_at is not None and is_new_window(
-        notified, notified_due_at, follow_up_due_at
-    ):
+    if notified is None or notified < level:
         return True
-    return notified is None or notified < level
+    if follow_up_due_at is None:
+        return False
+    return is_new_window(notified, notified_due_at, follow_up_due_at)
 
 
 def _claim_levels(
     session: Session, candidates: list[tuple[uuid.UUID, int, dt.datetime]]
 ) -> list[uuid.UUID]:
-    """条件 UPDATE 抢占去重列：(列值为空 or 旧等级更小 or 窗口代数前进) RETURNING id。
+    """条件 UPDATE 抢占去重列：(列值为空 or 旧等级更小 or 已发时限与当前时限不同) RETURNING id。
 
     这是比 Redis 锁更强的数据库级兜底：即使两个实例同时跑（锁过期或锁失效），
     只有真正把列值往前推进的那次 UPDATE 能 RETURNING 到行，另一次拿到 0 行、不写事件。
-    第三个放行条件是「新窗口」：follow_up_window 被触发器 +1 后，已发代数（哪怕是 3 级）
-    都不再压制新窗口，否则新时限里的 L1 会被永久漏报。代数比较天然免疫「重置回旧值」：
-    值可以重复，代数只增不减。
+    第三个放行条件是兜底：调用方绕过 service 改了 follow_up_due_at 却没清空等级列时，
+    已发时限与当前时限不再相等，同样放行，避免新时限的 L1 被旧等级永久压制。
     同一批里同一线索只保留最高等级，避免重复键。
     """
     highest: dict[uuid.UUID, tuple[int, dt.datetime]] = {}
@@ -242,12 +231,11 @@ def _claim_levels(
             or_(
                 lead.c.overdue_level_notified.is_(None),
                 lead.c.overdue_level_notified < v.c.level,
-                lead.c.follow_up_window > lead.c.overdue_notified_window,
+                lead.c.overdue_notified_due_at.is_distinct_from(v.c.due_at),
             )
         )
         .values(
             overdue_level_notified=v.c.level,
-            overdue_notified_window=lead.c.follow_up_window,
             overdue_notified_due_at=v.c.due_at,
             updated_at=func.now(),
         )
