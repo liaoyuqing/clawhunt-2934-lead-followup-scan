@@ -185,7 +185,11 @@ AC3 的双实例证据由 `scripts/ac_evidence.py` 现场跑：先启动实例 A
 | `docs/checks/alembic-upgrade.log` | 迁移在 PG16 上的 upgrade/downgrade/upgrade 原始输出 |
 | `docs/checks/schema-after.log` | 迁移后的列、索引、约束清单（含 `overdue_level_notified` 与 `crm_outbox`） |
 | `docs/checks/summary.json` | 机器可读汇总（通过数、退出码、耗时） |
-| `docs/evidence/ac-states.png` | AC 实测数据页截图 |
+| `docs/evidence/ac-states.png` | AC 实测数据页整页截图 |
+| `docs/evidence/ac-states-ac1.png` | AC1 区块截图（三档事件各 1 条，payload 分钟数 30/1800/4800） |
+| `docs/evidence/ac-states-ac2.png` | AC2 区块截图（总数 1 → 2 → 2，`overdue_level_notified`=2） |
+| `docs/evidence/ac-states-ac3.png` | AC3 区块截图（completed/locked、退出码 0/0、事件 20000、TTL 239969ms） |
+| `docs/evidence/ac-states-ac4.png` | AC4 区块截图（processed 10000、elapsed 8494ms、退出码 0） |
 
 重新生成：
 
