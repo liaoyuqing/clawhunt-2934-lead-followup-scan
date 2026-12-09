@@ -1,0 +1,376 @@
+============================= test session starts =============================
+platform win32 -- Python 3.11.16, pytest-8.4.2, pluggy-1.7.0 -- E:\AI接单\ClawHunt-4\delivery\work\2934\repo\.venv\Scripts\python.exe
+rootdir: E:\AI接单\Clawhunt-4\delivery\work\2934\repo
+configfile: pyproject.toml
+testpaths: tests
+plugins: timeout-2.3.1
+timeout: 300.0s
+timeout method: thread
+timeout func_only: False
+collecting ... collected 66 items
+
+tests/test_ac1_levels.py::test_ac1_three_overdue_levels PASSED           [  1%]
+tests/test_ac1_levels.py::test_ac1_payload_fields_complete PASSED        [  3%]
+tests/test_ac1_levels.py::test_only_assigned_and_contacting_are_scanned PASSED [  4%]
+tests/test_ac1_levels.py::test_not_due_yet_and_null_due_are_ignored PASSED [  6%]
+tests/test_ac1_levels.py::test_soft_deleted_is_ignored PASSED            [  7%]
+tests/test_ac1_levels.py::test_frozen_clock_boundary_at_24h PASSED       [  9%]
+tests/test_ac1_levels.py::test_frozen_clock_boundary_at_72h PASSED       [ 10%]
+tests/test_ac2_dedup.py::test_ac2_three_runs_single_event_then_escalate PASSED [ 12%]
+tests/test_ac2_dedup.py::test_ac2_repeat_runs_at_l2_do_not_repeat PASSED [ 13%]
+tests/test_ac2_dedup.py::test_ac2_reset_makes_next_window_start_from_l1 PASSED [ 15%]
+tests/test_ac2_dedup.py::test_ac2_clock_rollback_does_not_lower_notified_level PASSED [ 16%]
+tests/test_ac2_dedup.py::test_ac2_mixed_batch_partial_escalation PASSED  [ 18%]
+tests/test_ac3_lock.py::test_ac3_second_instance_cannot_take_lock PASSED [ 19%]
+tests/test_ac3_lock.py::test_ac3_lock_ttl_is_four_minutes PASSED         [ 21%]
+tests/test_ac3_lock.py::test_ac3_release_only_removes_own_lock PASSED    [ 22%]
+tests/test_ac3_lock.py::test_ac3_expired_lock_can_be_reacquired PASSED   [ 24%]
+tests/test_ac3_lock.py::test_ac3_two_processes_only_one_wins PASSED      [ 25%]
+tests/test_ac3_lock.py::test_ac3_locked_scan_writes_nothing PASSED       [ 27%]
+tests/test_ac3_lock.py::test_ac3_concurrent_scans_never_duplicate_events PASSED [ 28%]
+tests/test_ac4_perf.py::test_ac4_ten_thousand_leads_under_60s PASSED     [ 30%]
+tests/test_ac4_perf.py::test_ac4_second_run_is_idempotent_on_ten_thousand PASSED [ 31%]
+tests/test_job_entry.py::test_run_completes_and_releases_lock PASSED     [ 33%]
+tests/test_job_entry.py::test_run_skips_when_lock_held PASSED            [ 34%]
+tests/test_job_entry.py::test_summary_shape PASSED                       [ 36%]
+tests/test_job_entry.py::test_config_reads_env PASSED                    [ 37%]
+tests/test_job_entry.py::test_config_rejects_invalid[CRM_LEAD_OVERDUE_L2_HOURS-0] PASSED [ 39%]
+tests/test_job_entry.py::test_config_rejects_invalid[CRM_LEAD_OVERDUE_L2_HOURS--3] PASSED [ 40%]
+tests/test_job_entry.py::test_config_rejects_invalid[CRM_LEAD_OVERDUE_L2_HOURS-abc] PASSED [ 42%]
+tests/test_job_entry.py::test_config_rejects_invalid[CRM_SCAN_BATCH_SIZE-0] PASSED [ 43%]
+tests/test_job_entry.py::test_config_rejects_invalid[CRM_SCAN_LOCK_TTL_SECONDS-10] PASSED [ 45%]
+tests/test_job_entry.py::test_config_requires_l3_greater_than_l2 PASSED  [ 46%]
+tests/test_job_entry.py::test_module_entry_exits_2_without_env PASSED    [ 48%]
+tests/test_job_entry.py::test_module_entry_runs_real_job PASSED          [ 50%]
+tests/test_overdue.py::test_level_boundaries[0-1] PASSED                 [ 51%]
+tests/test_overdue.py::test_level_boundaries[1-1] PASSED                 [ 53%]
+tests/test_overdue.py::test_level_boundaries[29-1] PASSED                [ 54%]
+tests/test_overdue.py::test_level_boundaries[30-1] PASSED                [ 56%]
+tests/test_overdue.py::test_level_boundaries[1439-1] PASSED              [ 57%]
+tests/test_overdue.py::test_level_boundaries[1440-2] PASSED              [ 59%]
+tests/test_overdue.py::test_level_boundaries[1800-2] PASSED              [ 60%]
+tests/test_overdue.py::test_level_boundaries[4319-2] PASSED              [ 62%]
+tests/test_overdue.py::test_level_boundaries[4320-3] PASSED              [ 63%]
+tests/test_overdue.py::test_level_boundaries[4800-3] PASSED              [ 65%]
+tests/test_overdue.py::test_ac1_three_leads_levels PASSED                [ 66%]
+tests/test_overdue.py::test_overdue_minutes_floors_to_whole_minutes PASSED [ 68%]
+tests/test_overdue.py::test_overdue_minutes_zero_when_not_due PASSED     [ 69%]
+tests/test_overdue.py::test_overdue_minutes_requires_timezone PASSED     [ 71%]
+tests/test_overdue.py::test_thresholds_reject_invalid[0-72] PASSED       [ 72%]
+tests/test_overdue.py::test_thresholds_reject_invalid[24-24] PASSED      [ 74%]
+tests/test_overdue.py::test_thresholds_reject_invalid[48-24] PASSED      [ 75%]
+tests/test_overdue.py::test_thresholds_reject_invalid[-1-72] PASSED      [ 77%]
+tests/test_overdue.py::test_custom_thresholds_are_honoured PASSED        [ 78%]
+tests/test_overdue.py::test_payload_contract PASSED                      [ 80%]
+tests/test_overdue.py::test_payload_without_owner PASSED                 [ 81%]
+tests/test_overdue.py::test_minutes_is_int_not_float PASSED              [ 83%]
+tests/test_reverse_control.py::test_reverse_control_broken_guard_would_duplicate PASSED [ 84%]
+tests/test_reverse_control.py::test_reverse_control_real_guard_blocks_second_claim PASSED [ 86%]
+tests/test_reverse_control.py::test_reverse_control_guard_allows_escalation PASSED [ 87%]
+tests/test_reverse_control.py::test_reverse_control_lock_is_actually_required PASSED [ 89%]
+tests/test_reverse_control.py::test_reverse_control_boundary_is_not_off_by_one PASSED [ 90%]
+tests/test_scan_paging.py::test_cursor_paging_covers_1201_without_duplicates PASSED [ 92%]
+tests/test_scan_paging.py::test_cursor_paging_handles_identical_due_timestamps PASSED [ 93%]
+tests/test_scan_paging.py::test_ordering_is_oldest_first PASSED          [ 95%]
+tests/test_scan_paging.py::test_batch_size_validation PASSED             [ 96%]
+tests/test_scan_paging.py::test_requires_timezone_aware_now PASSED       [ 98%]
+tests/test_scan_paging.py::test_empty_database_is_clean_noop PASSED      [100%]
+
+=================================== PASSES ====================================
+________________________ test_ac1_three_overdue_levels ________________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+______________________ test_ac1_payload_fields_complete _______________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+________________ test_only_assigned_and_contacting_are_scanned ________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+__________________ test_not_due_yet_and_null_due_are_ignored __________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+________________________ test_soft_deleted_is_ignored _________________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+______________________ test_frozen_clock_boundary_at_24h ______________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+______________________ test_frozen_clock_boundary_at_72h ______________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+_______________ test_ac2_three_runs_single_event_then_escalate ________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+__________________ test_ac2_repeat_runs_at_l2_do_not_repeat ___________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+_______________ test_ac2_reset_makes_next_window_start_from_l1 ________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+____________ test_ac2_clock_rollback_does_not_lower_notified_level ____________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+___________________ test_ac2_mixed_batch_partial_escalation ___________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+_____________________ test_ac3_locked_scan_writes_nothing _____________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+______________ test_ac3_concurrent_scans_never_duplicate_events _______________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+____________________ test_ac4_ten_thousand_leads_under_60s ____________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+---------------------------- Captured stdout call -----------------------------
+AC4_PERF processed=10000 events=10000 batches=20 elapsed_ms=9145
+______________ test_ac4_second_run_is_idempotent_on_ten_thousand ______________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+____________________ test_run_completes_and_releases_lock _____________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+---------------------------- Captured stdout call -----------------------------
+{"batches":1,"elapsed_ms":1014,"event":"crm.lead.followup_scan","events":{"L1":1,"L2":0,"L3":0},"events_total":1,"outcome":"completed","processed":1,"scanned":1,"skipped":0,"thresholds":{"l2_minutes":1440,"l3_minutes":4320}}
+---------------------------- Captured stderr call -----------------------------
+2026-12-10 00:48:04,950 INFO crm.jobs.lead_followup_scan scan_summary {"batches":1,"elapsed_ms":1014,"event":"crm.lead.followup_scan","events":{"L1":1,"L2":0,"L3":0},"events_total":1,"outcome":"completed","processed":1,"scanned":1,"skipped":0,"thresholds":{"l2_minutes":1440,"l3_minutes":4320}}
+________________________ test_run_skips_when_lock_held ________________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+---------------------------- Captured stdout call -----------------------------
+{"batches":0,"elapsed_ms":234,"event":"crm.lead.followup_scan","events":{"L1":0,"L2":0,"L3":0},"events_total":0,"lock_key":"crm:lock:lead_followup_scan","outcome":"locked","processed":0,"scanned":0,"skipped":0}
+_______________________ test_module_entry_runs_real_job _______________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+______________ test_reverse_control_broken_guard_would_duplicate ______________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+_____________ test_reverse_control_real_guard_blocks_second_claim _____________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+________________ test_reverse_control_guard_allows_escalation _________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+_______________ test_reverse_control_lock_is_actually_required ________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+_______________ test_reverse_control_boundary_is_not_off_by_one _______________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+______________ test_cursor_paging_covers_1201_without_duplicates ______________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+_____________ test_cursor_paging_handles_identical_due_timestamps _____________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+________________________ test_ordering_is_oldest_first ________________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+_________________________ test_batch_size_validation __________________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+______________________ test_requires_timezone_aware_now _______________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+______________________ test_empty_database_is_clean_noop ______________________
+---------------------------- Captured stderr setup ----------------------------
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
+============================ slowest 10 durations =============================
+133.55s setup    tests/test_ac1_levels.py::test_ac1_payload_fields_complete
+13.48s call     tests/test_ac4_perf.py::test_ac4_second_run_is_idempotent_on_ten_thousand
+11.25s call     tests/test_ac4_perf.py::test_ac4_ten_thousand_leads_under_60s
+2.37s setup    tests/test_ac3_lock.py::test_ac3_locked_scan_writes_nothing
+2.27s call     tests/test_ac3_lock.py::test_ac3_two_processes_only_one_wins
+2.19s call     tests/test_job_entry.py::test_run_completes_and_releases_lock
+2.14s call     tests/test_job_entry.py::test_module_entry_runs_real_job
+2.13s setup    tests/test_reverse_control.py::test_reverse_control_lock_is_actually_required
+2.10s setup    tests/test_job_entry.py::test_module_entry_runs_real_job
+2.08s call     tests/test_ac2_dedup.py::test_ac2_three_runs_single_event_then_escalate
+=========================== short test summary info ===========================
+PASSED tests/test_ac1_levels.py::test_ac1_three_overdue_levels
+PASSED tests/test_ac1_levels.py::test_ac1_payload_fields_complete
+PASSED tests/test_ac1_levels.py::test_only_assigned_and_contacting_are_scanned
+PASSED tests/test_ac1_levels.py::test_not_due_yet_and_null_due_are_ignored
+PASSED tests/test_ac1_levels.py::test_soft_deleted_is_ignored
+PASSED tests/test_ac1_levels.py::test_frozen_clock_boundary_at_24h
+PASSED tests/test_ac1_levels.py::test_frozen_clock_boundary_at_72h
+PASSED tests/test_ac2_dedup.py::test_ac2_three_runs_single_event_then_escalate
+PASSED tests/test_ac2_dedup.py::test_ac2_repeat_runs_at_l2_do_not_repeat
+PASSED tests/test_ac2_dedup.py::test_ac2_reset_makes_next_window_start_from_l1
+PASSED tests/test_ac2_dedup.py::test_ac2_clock_rollback_does_not_lower_notified_level
+PASSED tests/test_ac2_dedup.py::test_ac2_mixed_batch_partial_escalation
+PASSED tests/test_ac3_lock.py::test_ac3_second_instance_cannot_take_lock
+PASSED tests/test_ac3_lock.py::test_ac3_lock_ttl_is_four_minutes
+PASSED tests/test_ac3_lock.py::test_ac3_release_only_removes_own_lock
+PASSED tests/test_ac3_lock.py::test_ac3_expired_lock_can_be_reacquired
+PASSED tests/test_ac3_lock.py::test_ac3_two_processes_only_one_wins
+PASSED tests/test_ac3_lock.py::test_ac3_locked_scan_writes_nothing
+PASSED tests/test_ac3_lock.py::test_ac3_concurrent_scans_never_duplicate_events
+PASSED tests/test_ac4_perf.py::test_ac4_ten_thousand_leads_under_60s
+PASSED tests/test_ac4_perf.py::test_ac4_second_run_is_idempotent_on_ten_thousand
+PASSED tests/test_job_entry.py::test_run_completes_and_releases_lock
+PASSED tests/test_job_entry.py::test_run_skips_when_lock_held
+PASSED tests/test_job_entry.py::test_summary_shape
+PASSED tests/test_job_entry.py::test_config_reads_env
+PASSED tests/test_job_entry.py::test_config_rejects_invalid[CRM_LEAD_OVERDUE_L2_HOURS-0]
+PASSED tests/test_job_entry.py::test_config_rejects_invalid[CRM_LEAD_OVERDUE_L2_HOURS--3]
+PASSED tests/test_job_entry.py::test_config_rejects_invalid[CRM_LEAD_OVERDUE_L2_HOURS-abc]
+PASSED tests/test_job_entry.py::test_config_rejects_invalid[CRM_SCAN_BATCH_SIZE-0]
+PASSED tests/test_job_entry.py::test_config_rejects_invalid[CRM_SCAN_LOCK_TTL_SECONDS-10]
+PASSED tests/test_job_entry.py::test_config_requires_l3_greater_than_l2
+PASSED tests/test_job_entry.py::test_module_entry_exits_2_without_env
+PASSED tests/test_job_entry.py::test_module_entry_runs_real_job
+PASSED tests/test_overdue.py::test_level_boundaries[0-1]
+PASSED tests/test_overdue.py::test_level_boundaries[1-1]
+PASSED tests/test_overdue.py::test_level_boundaries[29-1]
+PASSED tests/test_overdue.py::test_level_boundaries[30-1]
+PASSED tests/test_overdue.py::test_level_boundaries[1439-1]
+PASSED tests/test_overdue.py::test_level_boundaries[1440-2]
+PASSED tests/test_overdue.py::test_level_boundaries[1800-2]
+PASSED tests/test_overdue.py::test_level_boundaries[4319-2]
+PASSED tests/test_overdue.py::test_level_boundaries[4320-3]
+PASSED tests/test_overdue.py::test_level_boundaries[4800-3]
+PASSED tests/test_overdue.py::test_ac1_three_leads_levels
+PASSED tests/test_overdue.py::test_overdue_minutes_floors_to_whole_minutes
+PASSED tests/test_overdue.py::test_overdue_minutes_zero_when_not_due
+PASSED tests/test_overdue.py::test_overdue_minutes_requires_timezone
+PASSED tests/test_overdue.py::test_thresholds_reject_invalid[0-72]
+PASSED tests/test_overdue.py::test_thresholds_reject_invalid[24-24]
+PASSED tests/test_overdue.py::test_thresholds_reject_invalid[48-24]
+PASSED tests/test_overdue.py::test_thresholds_reject_invalid[-1-72]
+PASSED tests/test_overdue.py::test_custom_thresholds_are_honoured
+PASSED tests/test_overdue.py::test_payload_contract
+PASSED tests/test_overdue.py::test_payload_without_owner
+PASSED tests/test_overdue.py::test_minutes_is_int_not_float
+PASSED tests/test_reverse_control.py::test_reverse_control_broken_guard_would_duplicate
+PASSED tests/test_reverse_control.py::test_reverse_control_real_guard_blocks_second_claim
+PASSED tests/test_reverse_control.py::test_reverse_control_guard_allows_escalation
+PASSED tests/test_reverse_control.py::test_reverse_control_lock_is_actually_required
+PASSED tests/test_reverse_control.py::test_reverse_control_boundary_is_not_off_by_one
+PASSED tests/test_scan_paging.py::test_cursor_paging_covers_1201_without_duplicates
+PASSED tests/test_scan_paging.py::test_cursor_paging_handles_identical_due_timestamps
+PASSED tests/test_scan_paging.py::test_ordering_is_oldest_first
+PASSED tests/test_scan_paging.py::test_batch_size_validation
+PASSED tests/test_scan_paging.py::test_requires_timezone_aware_now
+PASSED tests/test_scan_paging.py::test_empty_database_is_clean_noop
+======================= 66 passed in 248.76s (0:04:08) ========================

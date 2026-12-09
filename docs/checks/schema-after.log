@@ -1,0 +1,37 @@
+server: PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
+schema: ev_mig_867cd54f
+
+columns:
+  crm_lead.id uuid null=NO
+  crm_lead.org_id uuid null=NO
+  crm_lead.site_id uuid null=YES
+  crm_lead.owner_user_id uuid null=YES
+  crm_lead.status character varying null=NO
+  crm_lead.follow_up_due_at timestamp with time zone null=YES
+  crm_lead.created_at timestamp with time zone null=NO
+  crm_lead.created_by uuid null=YES
+  crm_lead.updated_at timestamp with time zone null=NO
+  crm_lead.deleted_at timestamp with time zone null=YES
+  crm_lead.overdue_level_notified smallint null=YES
+  crm_outbox.id uuid null=NO
+  crm_outbox.org_id uuid null=NO
+  crm_outbox.event_type character varying null=NO
+  crm_outbox.payload jsonb null=NO
+  crm_outbox.created_at timestamp with time zone null=NO
+  crm_outbox.published_at timestamp with time zone null=YES
+
+indexes:
+  alembic_version.alembic_version_pkc
+  crm_lead.crm_lead_pkey
+  crm_lead.ix_crm_lead_org_id
+  crm_lead.ix_crm_lead_scan
+  crm_lead.ix_crm_lead_status_due
+  crm_outbox.crm_outbox_pkey
+  crm_outbox.ix_crm_outbox_pending
+  crm_outbox.ix_crm_outbox_type_created
+
+constraints:
+  alembic_version alembic_version_pkc :: PRIMARY KEY (version_num)
+  crm_lead ck_crm_lead_overdue_level_notified :: CHECK (((overdue_level_notified IS NULL) OR (overdue_level_notified = ANY (ARRAY[1, 2, 3]))))
+  crm_lead crm_lead_pkey :: PRIMARY KEY (id)
+  crm_outbox crm_outbox_pkey :: PRIMARY KEY (id)

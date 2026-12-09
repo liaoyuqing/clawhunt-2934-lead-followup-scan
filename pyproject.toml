@@ -1,0 +1,38 @@
+[project]
+name = "crm-lead-followup-scan"
+version = "1.0.0"
+description = "线索跟进超时扫描任务：分级超时事件与防重复发送"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: 万级数据量与并发相关的较慢用例",
+]
+timeout = 300
+filterwarnings = ["error::DeprecationWarning:crm.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    "E501",   # 行宽由 line-length 控制，中文注释不强制断行
+    "RUF001", # 中文全角标点在中文说明里是正确写法
+    "RUF002",
+    "RUF003",
+    "SIM105", # contextlib.suppress 会把清理逻辑拆散，可读性反而差
+]
+
+[tool.mypy]
+python_version = "3.11"
+strict = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+plugins = []
+
+[tool.coverage.run]
+source = ["crm"]

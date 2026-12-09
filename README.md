@@ -1,0 +1,204 @@
+# 线索跟进超时扫描任务：分级超时事件与防重复发送
+
+会员空间平台 CRM 核心对象子域的一个后台作业：每 5 分钟由部署方调度器调用一次，
+把已逾期未跟进的线索按 L1/L2/L3 分级写入通用事件发件箱，并保证同一逾期窗口内每级只发一次。
+通知的实际投递由消费发件箱的模块负责，本作业只产生事件。
+
+- 入口：`python -m crm.jobs.lead_followup_scan`
+- 技术栈：Python 3.11+ / SQLAlchemy 2 / Alembic / PostgreSQL 16 / Redis 7
+- 无 HTTP 面：本单是一个扫描作业，没有对外 API，因此不引入 FastAPI/uvicorn。
+
+## 1. 依赖与运行环境
+
+| 组件 | 版本（实测） | 用途 |
+| --- | --- | --- |
+| Python | 3.11.16 | 运行时 |
+| SQLAlchemy | 2.1.10 | ORM / 条件更新与游标分页 |
+| Alembic | 1.20.1 | 两项迁移 |
+| psycopg | 3.3.9 | PostgreSQL 驱动 |
+| redis-py | 6.4.0 | 分布式锁 |
+| PostgreSQL | 16.16 + pgvector 0.8.7 | 线索表与发件箱（迁移在 16 上真跑） |
+| Redis | 7.2.14 | 锁 `crm:lock:lead_followup_scan` |
+
+安装：
+
+```bash
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt        # Windows
+.venv/Scripts/pip install -r requirements-dev.txt    # 跑测试需要
+```
+
+启动（所有配置只从环境变量读，见 `crm/config.py`）：
+
+```bash
+export CRM_DATABASE_URL="postgresql+psycopg://<user>:<password>@<host>:5433/<db>"
+export CRM_REDIS_URL="redis://:<password>@<host>:6379/15"
+export CRM_LEAD_OVERDUE_L2_HOURS=24     # 可选，默认 24
+export CRM_LEAD_OVERDUE_L3_HOURS=72     # 可选，默认 72
+python -m alembic upgrade head          # 先跑迁移
+python -m crm.jobs.lead_followup_scan   # 单次扫描，调度器每 5 分钟调一次
+```
+
+预期输出：stdout 只打印**一行 JSON**，形如
+`{"batches":1,"elapsed_ms":41,"event":"crm.lead.followup_scan","events":{"L1":3,"L2":0,"L3":0},"events_total":3,"outcome":"completed","processed":3,"scanned":3,"skipped":0,"thresholds":{"l2_minutes":1440,"l3_minutes":4320}}`。
+拿不到锁时输出 `"outcome":"locked"` 并以退出码 0 结束（不是失败，避免调度器误判）。
+
+可选变量：`CRM_SCAN_BATCH_SIZE`（默认 500）、`CRM_SCAN_LOCK_TTL_SECONDS`（默认 240）、`CRM_SCAN_LOCK_KEY`（默认 `crm:lock:lead_followup_scan`）。
+
+调度配置不在本单范围：仓库不含 cron/k8s CronJob 定义，部署方用现成调度器每 5 分钟调一次即可。
+
+## 2. 分级规则
+
+`overdue_minutes = floor((now - follow_up_due_at) / 60)`，布尔按「不足」语义：
+
+| 条件 | 等级 |
+| --- | --- |
+| `overdue_minutes < L2_HOURS × 60` | L1 |
+| `< L3_HOURS × 60` | L2 |
+| 其余 | L3 |
+
+默认 24h / 72h 下的边界（测试 `tests/test_overdue.py` 全覆盖）：
+
+| 逾期 | 等级 | 说明 |
+| --- | --- | --- |
+| 30 分钟 | L1 | |
+| 23h59m | L1 | 差 1 分钟不到 L2 |
+| 24h00m | L2 | 恰好 24h 归 L2 |
+| 30h00m | L2 | |
+| 71h59m | L2 | |
+| 72h00m | L3 | 恰好 72h 归 L3 |
+| 80h00m | L3 | |
+
+## 3. 防重复：`overdue_level_notified`
+
+线索表新增 `overdue_level_notified smallint NULL`（`CHECK IN (1,2,3)`）记录已发到哪一级。
+每批处理时**先**执行一次条件更新，只有真的把列值往前推进的线索才写事件：
+
+```sql
+UPDATE crm_lead SET overdue_level_notified = :level
+WHERE id = :lead_id AND (overdue_level_notified IS NULL OR overdue_level_notified < :level)
+RETURNING id;
+```
+
+值相等或更大 → 0 行返回 → 不写事件。因此同一线索连跑 3 次只有 1 条 L1；升到 L2 时（1 < 2）再发 1 条。
+**事件写入与列值更新在同一事务**：每批一个事务提交，中途失败只丢当前批，已提交的批保留且不会重发。
+
+这道数据库级条件更新比 Redis 锁更可靠：即使锁失效、两个实例同时跑，也只有一次 UPDATE 能 RETURNING 到行。
+（`tests/test_ac3_lock.py::test_ac3_concurrent_scans_never_duplicate_events` 绕过锁直接并发验证。）
+
+**重置约定**：跟进时限被顺延或重置时，必须调用 `crm.leads.service.reset_overdue_notified(session, lead_ids, new_due_at)`，
+它会同一语句里把 `overdue_level_notified` 置空（可选同时改写 `follow_up_due_at`）。其它模块改 due 时间时走它，别直接写列。
+
+## 4. 事件发件箱
+
+平台若已提供通用事件发件箱，把 `crm/jobs/scan.py` 里的写入目标换成平台表即可，事件契约不变；
+**本仓库在平台未提供时新建 `crm_outbox`**（迁移 `20261209_0003`）：
+
+| 列 | 类型 | 说明 |
+| --- | --- | --- |
+| id | uuid PK | `gen_random_uuid()` |
+| org_id | uuid NOT NULL | 租户 |
+| event_type | varchar(64) | 固定 `crm.lead.followup_overdue` |
+| payload | jsonb | 见下 |
+| created_at | timestamptz | 默认 `now()` |
+| published_at | timestamptz NULL | NULL = 待投递，消费者取走后回填 |
+
+索引 `ix_crm_outbox_pending (published_at, created_at)` 供消费者取未投递事件；`ix_crm_outbox_type_created` 供按类型回溯。
+
+payload 字段（`tests/test_ac1_levels.py::test_ac1_payload_fields_complete` 断言字段集合）：
+
+```json
+{
+  "lead_id": "uuid",
+  "owner_user_id": "uuid 或 null",
+  "follow_up_due_at": "2026-12-09T10:30:00Z",
+  "overdue_minutes": 1800,
+  "overdue_level": 2
+}
+```
+
+**对接点**：本作业只写事件，不发通知。消费方按 `published_at IS NULL` 轮询（或接平台的派发器），
+投递成功后把 `published_at` 置为当前时间。若走平台通用发件箱，需要把上面这张表的字段映射到平台表并改一处写入。
+
+## 5. 并发锁
+
+`SET crm:lock:lead_followup_scan <token> NX PX 240000`（TTL 4 分钟）。
+拿不到 → 记一行 `skip_locked` 日志、输出 `"outcome":"locked"` 的 JSON、**退出码 0**。
+释放用 Lua 比较 token 后 DEL，避免误删他人的锁。锁异常过期而任务未跑完时，下一轮会重入，
+此时靠上面的条件更新兜底，不会重复发。
+
+## 6. 分批与性能
+
+按 `(follow_up_due_at, id)` 复合游标分页（`WHERE due > :last_due OR (due = :last_due AND id > :last_id)`），
+每批 500 条，批内一次条件 UPDATE + 一次多行 INSERT，批末提交。索引 `ix_crm_lead_scan`
+（`(status, follow_up_due_at, id) WHERE deleted_at IS NULL AND follow_up_due_at IS NOT NULL`）覆盖过滤与排序。
+
+**1 万条实测**（真实 PostgreSQL 16.16 + 真实 Redis 7.2.14）：
+
+| 指标 | 实测 | 预算 |
+| --- | --- | --- |
+| 处理条数 | 10000 | 10000 |
+| 事件条数 | 10000 | 10000 |
+| 批次数 | 20 | 500/批 |
+| 单次运行耗时 | **7805 ms**（`scan_once` 内计时 7805 ms；整条用例含建表与灌数 26.16 s） | < 60000 ms |
+
+原始输出（`docs/checks/ac4-perf.log`）：
+```
+AC4_PERF processed=10000 events=10000 batches=20 elapsed_ms=7805
+```
+
+## 7. 测试
+
+需要两个真实服务（本单要求，不使用 fakeredis）：
+
+```bash
+export CRM_TEST_DATABASE_URL="postgresql+psycopg://<user>:<password>@<host>:5433/<db>"   # 空库，用例自建 schema
+export CRM_TEST_REDIS_URL="redis://:<password>@<host>:6379/15"                            # 真实 Redis，DB 15
+.venv/Scripts/python -m pytest -v
+```
+
+每个用例建独立 schema `t_crm_<hex>`，跑真实 Alembic 迁移，结束 `DROP SCHEMA ... CASCADE`；Redis 只用 `crm-test:` 前缀与锁键，用例结束清理。
+
+| 用例文件 | 覆盖 | 预期 |
+| --- | --- | --- |
+| `tests/test_overdue.py` | 分级纯函数、10 个边界点、非法阈值、payload 契约 | 全部 passed |
+| `tests/test_ac1_levels.py` | AC1 三档 + 24h/72h 两个边界、状态白名单、未到期、软删、payload 完整 | 全部 passed |
+| `tests/test_ac2_dedup.py` | AC2 连跑 3 次只 1 条、升 L2 再 1 条、重置后从 L1 重发、时间回拨不降级、混合批 | 全部 passed |
+| `tests/test_ac3_lock.py` | AC3 抢锁、TTL、Lua 释放、过期重取、双进程抢锁、绕过锁并发不重发 | 全部 passed |
+| `tests/test_ac4_perf.py` | AC4 1 万条耗时 < 60s、第二轮幂等 | 全部 passed（标记 slow） |
+| `tests/test_scan_paging.py` | 1201 条跨三批不重不漏、相同 due 的复合游标、升序、参数校验、空库 | 全部 passed |
+| `tests/test_job_entry.py` | 入口退出码 0/2、锁被占不处理、一行 JSON、配置校验 | 全部 passed |
+| `tests/test_reverse_control.py` | 反向对照：打坏去重闸门/锁/边界后断言会变红 | 全部 passed |
+
+完整实测：**66 passed**，原始输出见 `docs/checks/pytest-full.log`（`docs/checks/summary.json` 为机器可读汇总）。
+
+AC3 的双实例证据由 `scripts/ac_evidence.py` 现场跑：先启动实例 A，轮询到锁键出现后立刻启动实例 B，
+两个进程各自的 stdout 与退出码都原样记进 `docs/checks/ac-runs.json`。
+
+## 8. 证据目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `docs/checks/ac-states.log` | 机器可读：AC / 状态项 / 期望值 / 实测值 / 证据文件 |
+| `docs/checks/ac-runs.json` | 每次真实运行的 stdout 行、退出码、汇总 |
+| `docs/checks/pytest-full.log` | 全量 pytest 原始输出 |
+| `docs/checks/alembic-upgrade.log` | 迁移在 PG16 上的 upgrade/downgrade/upgrade 原始输出 |
+| `docs/checks/schema-after.log` | 迁移后的列、索引、约束清单（含 `overdue_level_notified` 与 `crm_outbox`） |
+| `docs/checks/summary.json` | 机器可读汇总（通过数、退出码、耗时） |
+| `docs/evidence/ac-states.png` | AC 实测数据页截图 |
+
+重新生成：
+
+```bash
+python scripts/migration_evidence.py   # 迁移与结构证据
+python scripts/run_checks.py           # pytest 与汇总
+python scripts/ac_evidence.py          # AC 逐条运行 + 数据页
+```
+
+## 9. 交付说明与边界
+
+- 全部测试数据为虚构：org/owner 用固定 UUID，线索无任何真实企业或个人信息。
+- 迁移含三项：`20261209_0001` 是平台既有 `crm_lead` 基线（本单需要它才能独立跑通）；
+  **本单新增的是 `20261209_0002`（`overdue_level_notified` + 扫描索引）与 `20261209_0003`（`crm_outbox`）**。
+- 密钥只从环境变量读；仓库内不含任何凭据，`alembic.ini` 不写连接串。
+- 本单只产生事件，通知的实际发送由其它模块消费发件箱完成。

@@ -1,0 +1,23 @@
+{
+  "dependency_check_exit": 0,
+  "dependencies": [
+    "sqlalchemy 2.1.10",
+    "alembic 1.20.1",
+    "psycopg 3.3.9",
+    "redis 6.4.0",
+    "pytest 8.4.2"
+  ],
+  "migration_exit": 0,
+  "ac4_test_exit": 0,
+  "ac4_perf": {
+    "processed": 10000,
+    "events": 10000,
+    "batches": 20,
+    "elapsed_ms": 9145
+  },
+  "pytest_exit": 0,
+  "pytest_passed": 66,
+  "pytest_failed": 0,
+  "pytest_errors": 0,
+  "pytest_seconds": 248.76
+}

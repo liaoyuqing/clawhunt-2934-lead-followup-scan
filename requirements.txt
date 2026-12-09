@@ -1,0 +1,5 @@
+# 运行时依赖（本单是一个后台作业，没有 HTTP 面，故不含 FastAPI/uvicorn）
+SQLAlchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.3.9
+redis==6.4.0
