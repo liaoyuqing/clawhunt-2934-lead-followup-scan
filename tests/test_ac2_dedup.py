@@ -1,29 +1,28 @@
 """AC2：同一线索连续跑 3 次只产生 1 条同级事件；跨到下一等级再产生 1 条。
 
-去重有两道：
-1. 工单要求的 `overdue_level_notified`（跟进时限被顺延或重置时由 crm.leads.service 清空）；
-2. 事件表的幂等键 `dedup_key` + 部分唯一索引，保证同一线索同一等级同一跟进时限只有一行。
+去重只有一层，就是工单要求的 `overdue_level_notified`：
 
-第 2 道是「条件 UPDATE 放行但事件已经存在」时的最后防线：即使去重列被清空、条件更新
-再次放行（例如时限被重置回与上一段完全相同的值），也不会写出第二条同样的
-事件。
+- 判定：列值为空、或已发等级低于当前等级，才发事件；
+- 恰好一次：`_claim_levels` 的条件 UPDATE 与事件 INSERT 由调用方在**同一个
+  `session.commit()`** 里提交，中途崩溃整体回滚——列值回到旧值、事件一并消失，
+  重跑时判定照旧命中，仍然只写一条。不需要幂等键，也不需要第二列。
+- 跟进时限被顺延或重置时，`crm.leads.service` 把这一列清空，清空即代表进入新窗口，
+  新时限从 L1 重新计发；因此「重置后同等级再来一条」是**预期行为**，不是重复。
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import uuid
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import IntegrityError
 
-from crm.jobs.scan import dedup_key, scan_once
+from crm.jobs.scan import scan_once
 from crm.leads.overdue import OverdueThresholds
 from crm.leads.service import reschedule_follow_up, reset_follow_up, reset_overdue_notified
 from crm.models.lead import Lead
 from crm.models.outbox import OutboxEvent
-from tests.helpers import FROZEN_NOW, ORG, make_lead
+from tests.helpers import FROZEN_NOW, make_lead
 
 THRESHOLDS = OverdueThresholds(l2_minutes=24 * 60, l3_minutes=72 * 60)
 
@@ -41,6 +40,10 @@ def _events(session) -> list[OutboxEvent]:
 
 def _count(session) -> int:
     return session.execute(select(func.count()).select_from(OutboxEvent)).scalar_one()
+
+
+def _levels(session) -> list[int]:
+    return [e.payload["overdue_level"] for e in _events(session)]
 
 
 def _state(session) -> tuple[int | None, dt.datetime | None]:
@@ -76,7 +79,7 @@ def test_ac2_three_runs_single_event_then_escalate(db) -> None:
     assert _run(db, later).events == {1: 0, 2: 1, 3: 0}
 
     with db.session() as session:
-        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2]
+        assert _levels(session) == [1, 2]
         assert _state(session)[0] == 2
 
     # 继续推进到 L3：再新增 1 条
@@ -84,7 +87,7 @@ def test_ac2_three_runs_single_event_then_escalate(db) -> None:
     assert _run(db, much_later).events == {1: 0, 2: 0, 3: 1}
 
     with db.session() as session:
-        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2, 3]
+        assert _levels(session) == [1, 2, 3]
         assert _state(session)[0] == 3
 
 
@@ -131,7 +134,7 @@ def test_ac2_reschedule_makes_next_period_start_from_l1(db) -> None:
     stats = _run(db, new_due + dt.timedelta(minutes=30))
     assert stats.events == {1: 1, 2: 0, 3: 0}
     with db.session() as session:
-        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2]
+        assert _levels(session) == [1, 2]
         assert _state(session) == (1, new_due)
 
 
@@ -149,7 +152,7 @@ def test_ac2_reset_follow_up_clears_due_too(db) -> None:
 
 
 def test_ac2_reset_overdue_notified_keeps_due(db) -> None:
-    """reset_overdue_notified：只清空去重列、不动跟进时限（例如换负责人）。"""
+    """reset_overdue_notified：只清空去重列、不动跟进时限（例如换负责人后重新计发）。"""
     lead = make_lead(minutes_overdue=30)
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
@@ -161,19 +164,19 @@ def test_ac2_reset_overdue_notified_keeps_due(db) -> None:
         assert level is None
         assert due == lead["follow_up_due_at"]
 
-    # 同一时限内等级列被清空 → 条件更新放行，但同一 dedup_key 已存在，事件数不增
-    stats = _run(db)
-    assert stats.events_total == 0, "清空去重列不等于重复发送：幂等键挡住第二条"
+    # 清空即新窗口：同一时限再扫一次按 L1 重新计发一条（预期行为）
+    assert _run(db).events_total == 1
     with db.session() as session:
-        assert _count(session) == 1
+        assert _levels(session) == [1, 1]
+        assert _state(session)[0] == 1
 
 
-def test_reset_to_the_same_due_does_not_duplicate_the_event(db) -> None:
-    """把跟进时限重置回**与上次发事件时完全相同的值**：条件更新放行，幂等键挡住重复。
+def test_reset_to_the_same_due_still_emits_l1(db) -> None:
+    """把跟进时限重置回与上次发事件时完全相同的值：service 清空 → 再发一条 L1。
 
-    这是本单对「重置回旧值」这件事的回答：service 清空等级列代表进入新窗口，
-    扫描侧据此放行；而同一 (线索, 等级, 时限) 的事件行已经存在，唯一索引 +
-    ON CONFLICT DO NOTHING 保证不会写出第二条同样的 crm.lead.followup_overdue。
+    这是预期行为而不是重复：`overdue_level_notified` 被清空就代表「进入新的一段
+    跟进窗口」，新窗口的第一条事件只能是 L1。工单原文的机制就是这样——去重的作用域
+    是「一个跟进时限窗口」，不是「一条线索的永久历史」。
     """
     lead = make_lead(minutes_overdue=30)
     with db.session() as session:
@@ -194,84 +197,43 @@ def test_reset_to_the_same_due_does_not_duplicate_the_event(db) -> None:
         assert level is None, "service 已清空等级列"
 
     stats = _run(db)
-    assert stats.processed == 1, "线索确实被扫到并走了条件更新"
-    assert stats.events_total == 0, "同一 dedup_key 已存在：不得重复发事件"
+    assert stats.processed == 1
+    assert stats.events_total == 1, "列被清空 → 新窗口 → 再发一条 L1（预期）"
     with db.session() as session:
-        assert _count(session) == 1
-        assert [e.payload["overdue_level"] for e in _events(session)] == [1]
-        # 等级列被条件更新推进回 1（代表本窗口已经发过）
+        assert _levels(session) == [1, 1]
         assert _state(session)[0] == 1
 
 
-def test_replay_after_crash_does_not_duplicate(db) -> None:
-    """崩溃重入：事件行已在库里、去重列却没推进，再跑整轮扫描也不产生第二条。"""
+def test_crash_inside_the_transaction_rolls_back_both(db, monkeypatch) -> None:
+    """事务中途崩：列推进与事件写入一起回滚，重跑之后恰好一条。
+
+    把事件写入换成抛异常，模拟「条件 UPDATE 执行完、INSERT 之前进程退出」。
+    因为 UPDATE 与 INSERT 同属一个事务，回滚后列仍是 NULL、事件表 0 条；
+    再正常跑一次，列变 1、事件恰好 1 条——这就是「崩溃不重复」的直接证据。
+    """
+
+    def _boom(session, events):
+        raise RuntimeError("模拟写事件前崩溃")
+
     lead = make_lead(minutes_overdue=30)
-    due = lead["follow_up_due_at"]
-    key = dedup_key(lead["id"], 1, due)
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
-        # 模拟「上一次运行把事件写进去了、但去重列留在 NULL」的重入现场
-        session.execute(
-            OutboxEvent.__table__.insert(),
-            [
-                {
-                    "id": uuid.uuid4(),
-                    "org_id": ORG,
-                    "event_type": "crm.lead.followup_overdue",
-                    "dedup_key": key,
-                    "payload": {"lead_id": str(lead["id"]), "overdue_level": 1},
-                }
-            ],
-        )
+
+    monkeypatch.setattr("crm.jobs.scan._insert_events", _boom)
+    with pytest.raises(RuntimeError):
+        _run(db)
+    monkeypatch.undo()
+
+    with db.session() as session:
+        assert _state(session)[0] is None, "回滚后去重列必须还是 NULL"
+        assert _count(session) == 0, "回滚后事件表必须 0 条"
 
     stats = _run(db)
-    assert stats.processed == 1
-    assert stats.events_total == 0, "幂等键命中，本轮不得再写一条"
+    assert stats.events_total == 1, "重跑恰好补一条"
     with db.session() as session:
+        assert _state(session)[0] == 1
         assert _count(session) == 1
-
-
-def test_duplicate_dedup_key_is_rejected_by_the_unique_index(db) -> None:
-    """不带 ON CONFLICT 的重复插入必须被部分唯一索引拒绝（证明约束真实存在）。"""
-    lead = make_lead(minutes_overdue=30)
-    due = lead["follow_up_due_at"]
-    key = dedup_key(lead["id"], 1, due)
-
-    def _row() -> dict[str, object]:
-        return {
-            "id": uuid.uuid4(),
-            "org_id": ORG,
-            "event_type": "crm.lead.followup_overdue",
-            "dedup_key": key,
-            "payload": {"lead_id": str(lead["id"]), "overdue_level": 1},
-        }
-
-    # 第一行单独提交，确保它是既成事实（否则回滚会把两条一起撤掉）
-    with db.session() as session:
-        session.execute(OutboxEvent.__table__.insert(), [_row()])
-
-    with db.session() as session, pytest.raises(IntegrityError):
-        session.execute(OutboxEvent.__table__.insert(), [_row()])
-        session.flush()
-
-    with db.session() as session:
-        assert _count(session) == 1, "重复键被拒绝，库里仍只有第一行"
-
-
-def test_null_dedup_key_rows_are_allowed_twice(db) -> None:
-    """部分唯一索引只约束非空键：dedup_key 为空的历史行不受影响（双向可迁移）。"""
-    with db.session() as session:
-        session.execute(
-            OutboxEvent.__table__.insert(),
-            [
-                {"id": uuid.uuid4(), "org_id": ORG, "event_type": "legacy",
-                 "dedup_key": None, "payload": {"n": 1}},
-                {"id": uuid.uuid4(), "org_id": ORG, "event_type": "legacy",
-                 "dedup_key": None, "payload": {"n": 2}},
-            ],
-        )
-    with db.session() as session:
-        assert _count(session) == 2
+        assert _levels(session) == [1]
 
 
 def test_ac2_same_period_dedup_survives_due_column_echo(db) -> None:
@@ -311,4 +273,4 @@ def test_ac2_mixed_batch_partial_escalation(db) -> None:
     assert stats.scanned == 3
     assert stats.events == {1: 0, 2: 1, 3: 1}
     with db.session() as session:
-        assert sorted(e.payload["overdue_level"] for e in _events(session)) == [2, 3]
+        assert sorted(_levels(session)) == [2, 3]

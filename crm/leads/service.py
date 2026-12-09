@@ -11,8 +11,8 @@
 「due 已经变了、等级列还留着旧值」。清空后新时限从 L1 重新计发；即便重置回的
 时限与上一段完全同值，也等价于一段新窗口（清空即新窗口语义）。
 
-重复发送的最终防线不在本模块，而在事件表 crm_outbox 的幂等键：
-同一线索同一等级同一跟进时限只会有一行（见 crm/jobs/scan.py）。
+「恰好一次」不由本模块负责：扫描侧把「推进 overdue_level_notified」与「写事件」
+放在同一个 session.commit() 里，中途崩溃整体回滚，重跑只写一条（见 crm/jobs/scan.py）。
 """
 
 from __future__ import annotations

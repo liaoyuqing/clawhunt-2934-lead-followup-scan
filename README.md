@@ -104,37 +104,39 @@ RETURNING id;
 
 条件不满足 → 0 行返回 → 不写事件。同一线索连跑 3 次只有 1 条 L1；升到 L2 时（1 < 2）再发 1 条。
 
-### 3.1 事件表幂等键：防崩溃重入
+### 3.1 恰好一次：靠单事务，不靠幂等键
 
-条件 UPDATE 能防并发，但防不住「事件已经写过、去重列却没推进」的重入现场
-（提交边界前后退出、批重试、锁过期后第二个实例接管）。这一层由 `crm_outbox.dedup_key`
-的部分唯一索引兜底（迁移 `20261209_0004`）：
+`_claim_levels` 的条件 UPDATE 与随后的事件 `INSERT` 由调用方在**同一个 `session.commit()`** 里提交
+（`crm/jobs/scan.py` 的 `scan_once` 每批一次提交）。中途崩溃时整个事务回滚：
 
-| 对象 | 定义 |
-| --- | --- |
-| `crm_outbox.dedup_key` | varchar(200) NULL，形如 `<lead_id>:<level>:<due_at>`（UTC ISO8601） |
-| `uq_crm_outbox_dedup` | UNIQUE (org_id, dedup_key) WHERE dedup_key IS NOT NULL |
+- 列值回到旧值（还是 NULL 或原来的等级），
+- 事件一并消失，
 
-写入用 `INSERT ... ON CONFLICT (org_id, dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING RETURNING dedup_key`，
-**只有真正落库的行才计入统计**，重复运行不会虚增事件数。因此「service 把时限重置回与上一段完全相同的值」
-这种场景由 **清空即新窗口 + 幂等键去重** 共同保证：条件更新放行，事件不会重复写好第二条。
-`dedup_key` 为空的历史行不受约束（部分索引），双向迁移安全。
+因此重跑时判定照旧命中、仍然只写一条。**不需要幂等键、不需要第二列、不需要让 due 参与比较**。
+这条路径由 `tests/test_ac2_dedup.py::test_crash_inside_the_transaction_rolls_back_both` 实测：
+让事件 INSERT 抛异常，断言回滚后列仍是 NULL、事件 0 条；再正常跑一次，列变 1、事件恰好 1 条。
 
-**事件写入与列值更新在同一事务**：每批一个事务提交，中途失败只丢当前批，已提交的批保留且不会重发。
+每批一个事务，中途失败只丢当前批，已提交的批保留且不会重发。
 
-回归用例（`tests/test_ac2_dedup.py`，13 个）：
+**关于「重置回同一时限」**：service 清空 `overdue_level_notified` 就代表进入新窗口，
+新窗口第一条事件只能是 L1——这是**预期行为**，不是重复
+（`tests/test_ac2_dedup.py::test_reset_to_the_same_due_still_emits_l1` 断言再发一条 L1）。
+
+回归用例（`tests/test_ac2_dedup.py`，12 个）：
 
 | 用例 | 验证点 |
 | --- | --- |
-| `test_ac2_three_runs_single_event_then_escalate` | 同一时限连跑 3 次只有 1 条；升 L2 再 1 条 |
-| `test_reset_to_the_same_due_does_not_duplicate_the_event` | service 重置回**上一次发事件时的同一个时刻**：条件更新放行，幂等键挡住第二条 |
-| `test_replay_after_crash_does_not_duplicate` | 崩溃重入：事件已落库、去重列为 NULL，再跑整轮仍 1 条 |
-| `test_duplicate_dedup_key_is_rejected_by_the_unique_index` | 不带 ON CONFLICT 的重复插入被唯一索引拒绝（约束真实存在） |
-| `test_null_dedup_key_rows_are_allowed_twice` | 部分索引只约束非空键，历史行不受影响 |
-| `test_ac2_reset_overdue_notified_keeps_due` | 只清列不改 due：条件更新放行但事件不重复 |
+| `test_ac2_three_runs_single_event_then_escalate` | 同一时限连跑 3 次只有 1 条；升 L2 再 1 条；升 L3 再 1 条 |
+| `test_crash_inside_the_transaction_rolls_back_both` | 写事件前崩溃 → 列与事件一起回滚；重跑恰好 1 条 |
+| `test_reset_to_the_same_due_still_emits_l1` | 重置回同一时刻 → 新窗口 → 再发一条 L1（预期） |
+| `test_ac2_reset_overdue_notified_keeps_due` | 只清列不改 due：清空即新窗口，再发一条 L1 |
 | `test_ac2_reschedule_makes_next_period_start_from_l1` | 顺延到新时限后从 L1 重新计发 |
+| `test_ac2_reschedule_clears_notified_column` | 顺延与清列在同一条 UPDATE 里 |
+| `test_ac2_reset_follow_up_clears_due_too` | 重置到待首次跟进后不再产生事件 |
 | `test_ac2_same_period_dedup_survives_due_column_echo` | due 原值回写不误发 |
-| `test_ac2_clock_rollback_does_not_lower_notified_level` | 时间回拨不会把已发等级改低 |
+| `test_ac2_clock_rollback_does_not_lower_notified_level` | 时间回拨不会把已发等级改低、不重复发 |
+| `test_ac2_mixed_batch_partial_escalation` | 一批里只有需要升级的线索产生事件 |
+| `test_ac2_repeat_runs_at_l2_do_not_repeat` | 已在 L2 再跑两次仍然只有 1 条 |
 
 这道数据库级条件更新比 Redis 锁更可靠：即使锁失效、两个实例同时跑，也只有一次 UPDATE 能 RETURNING 到行。
 （`tests/test_ac3_lock.py::test_ac3_concurrent_scans_never_duplicate_events` 绕过锁直接并发验证。）
@@ -142,7 +144,7 @@ RETURNING id;
 ## 4. 事件发件箱
 
 平台若已提供通用事件发件箱，把 `crm/jobs/scan.py` 里的写入目标换成平台表即可，事件契约不变；
-**本仓库在平台未提供时新建 `crm_outbox`**（迁移 `20261209_0003`，幂等键由 `20261209_0004` 补上）：
+**本仓库在平台未提供时新建 `crm_outbox`**（迁移 `20261209_0003`）：
 
 | 列 | 类型 | 说明 |
 | --- | --- | --- |
@@ -150,12 +152,10 @@ RETURNING id;
 | org_id | uuid NOT NULL | 租户 |
 | event_type | varchar(64) | 固定 `crm.lead.followup_overdue` |
 | payload | jsonb | 见下 |
-| dedup_key | varchar(200) NULL | 幂等键 `<lead_id>:<level>:<due_at>`，部分唯一索引 |
 | created_at | timestamptz | 默认 `now()` |
 | published_at | timestamptz NULL | NULL = 待投递，消费者取走后回填 |
 
-索引 `ix_crm_outbox_pending (published_at, created_at)` 供消费者取未投递事件；`ix_crm_outbox_type_created` 供按类型回溯；
-`uq_crm_outbox_dedup` 是唯一索引，保证同一线索同一等级同一跟进时限只有一行。
+索引 `ix_crm_outbox_pending (published_at, created_at)` 供消费者取未投递事件；`ix_crm_outbox_type_created` 供按类型回溯。
 
 payload 字段（`tests/test_ac1_levels.py::test_ac1_payload_fields_complete` 断言字段集合）：
 
@@ -192,11 +192,11 @@ payload 字段（`tests/test_ac1_levels.py::test_ac1_payload_fields_complete` �
 | 处理条数 | 10000 | 10000 |
 | 事件条数 | 10000 | 10000 |
 | 批次数 | 20 | 500/批 |
-| 单次运行耗时 | **13268 ms**（AC 证据脚本内输出）；另跑 12355（`ac4-perf.log`）与 9147（全量 pytest 内），最慢占预算 22% | < 60000 ms |
+| 单次运行耗时 | **11421 ms**（AC 证据脚本内输出）；另跑 11194（全量 pytest 内）与 9397（`ac4-perf.log`），最慢占预算 19% | < 60000 ms |
 
 原始输出（`docs/checks/ac4-perf.log`、`docs/checks/summary.json` 的 `ac4_perf`）：
 ```
-AC4_PERF processed=10000 events=10000 batches=20 elapsed_ms=12355
+AC4_PERF processed=10000 events=10000 batches=20 elapsed_ms=9397
 ```
 
 ## 7. 测试
@@ -215,14 +215,14 @@ export CRM_TEST_REDIS_URL="redis://:<redis-password>@<redis-host>:6379/<redis-db
 | --- | --- | --- |
 | `tests/test_overdue.py` | 分级纯函数、10 个边界点、非法阈值、payload 契约 | 全部 passed |
 | `tests/test_ac1_levels.py` | AC1 三档 + 24h/72h 两个边界、状态白名单、未到期、软删、payload 完整 | 全部 passed |
-| `tests/test_ac2_dedup.py` | AC2 连跑 3 次只 1 条、升 L2 再 1 条、service 顺延/重置后从 L1 重发、**重置回上一次发事件时的同一个值由幂等键挡住重复**、**崩溃重入不重复**、重复键被唯一索引拒绝、due 原值回写不误判、时间回拨不降级、混合批 | 全部 passed |
+| `tests/test_ac2_dedup.py` | AC2 连跑 3 次只 1 条、升 L2/L3 各再 1 条、service 顺延/重置后从 L1 重发、**重置回上一次发事件时的同一个值进入新窗口再发 1 条 L1**、**事务中途崩溃回滚后重跑恰好 1 条**、due 原值回写不误判、时间回拨不降级、混合批 | 全部 passed |
 | `tests/test_ac3_lock.py` | AC3 抢锁、TTL、Lua 释放、过期重取、双进程抢锁、绕过锁并发不重发 | 全部 passed |
 | `tests/test_ac4_perf.py` | AC4 1 万条耗时 < 60s、第二轮幂等 | 全部 passed（标记 slow） |
 | `tests/test_scan_paging.py` | 1201 条跨三批不重不漏、相同 due 的复合游标、升序、参数校验、空库 | 全部 passed |
 | `tests/test_job_entry.py` | 入口退出码 0/2、锁被占不处理、一行 JSON、配置校验 | 全部 passed |
 | `tests/test_reverse_control.py` | 反向对照：打坏去重闸门/锁/边界后断言会变红 | 全部 passed |
 
-完整实测：**75 passed、退出码 0、168.40 s**，原始输出见 `docs/checks/pytest-full.log`（`docs/checks/summary.json` 为机器可读汇总）。
+完整实测：**73 passed、退出码 0、158.63 s**，原始输出见 `docs/checks/pytest-full.log`（`docs/checks/summary.json` 为机器可读汇总）。
 `CRM_TEST_DATABASE_URL` / `CRM_TEST_REDIS_URL` 必须指向**空的测试库与真实 Redis 实例**（用例自建 schema，不使用 fakeredis）。
 Windows 下 `pip install -r requirements-dev.txt` 可直接跑通：两个 requirements 文件只含 ASCII 注释，不会触发 GBK 解码错误。
 
@@ -237,7 +237,7 @@ AC3 的双实例证据由 `scripts/ac_evidence.py` 现场跑：先启动实例 A
 | `docs/checks/ac-runs.json` | 每次真实运行的 stdout 行、退出码、汇总 |
 | `docs/checks/pytest-full.log` | 全量 pytest 原始输出 |
 | `docs/checks/alembic-upgrade.log` | 迁移在 PG16 上的 upgrade/downgrade/upgrade 原始输出 |
-| `docs/checks/schema-after.log` | 迁移后的列、索引、约束清单（含 `overdue_level_notified`、`crm_outbox.dedup_key` 与 `uq_crm_outbox_dedup`） |
+| `docs/checks/schema-after.log` | 迁移后的列、索引、约束清单（含 `overdue_level_notified` 与 `crm_outbox` 的列/索引） |
 | `docs/checks/offline-dedup.log` | `scripts/offline_dedup_demo.py` 的原始输出（纯标准库、不连库的离线自验） |
 | `docs/checks/summary.json` | 机器可读汇总（通过数、退出码、耗时、脱敏退出码） |
 | `docs/checks/sanitize.log` | 日志脱敏（本机路径、连接串口令、IP → 待填示例值）的原始输出 |
@@ -245,8 +245,8 @@ AC3 的双实例证据由 `scripts/ac_evidence.py` 现场跑：先启动实例 A
 | `docs/evidence/ac-states.png` | AC 实测数据页整页截图 |
 | `docs/evidence/ac-states-ac1.png` | AC1 区块截图（三档事件各 1 条，payload 分钟数 30/1800/4800） |
 | `docs/evidence/ac-states-ac2.png` | AC2 区块截图（总数 1 → 2 → 2，`overdue_level_notified`=2，含 service 清空后补发 L1 与绕过 service 的兜底行） |
-| `docs/evidence/ac-states-ac3.png` | AC3 区块截图（completed/locked、退出码 0/0、事件 20000、TTL 239969ms） |
-| `docs/evidence/ac-states-ac4.png` | AC4 区块截图（processed 10000、elapsed 13268ms、退出码 0） |
+| `docs/evidence/ac-states-ac3.png` | AC3 区块截图（completed/locked、退出码 0/0、事件 20000、TTL 239966ms） |
+| `docs/evidence/ac-states-ac4.png` | AC4 区块截图（processed 10000、elapsed 11421ms、退出码 0） |
 
 重新生成：
 
@@ -261,8 +261,9 @@ python scripts/shot.py                 # 数据页截图
 ## 9. 交付说明与边界
 
 - 全部测试数据为虚构：org/owner 用固定 UUID，线索无任何真实企业或个人信息。
-- 迁移含四项：`20261209_0001` 是平台既有 `crm_lead` 基线（本单需要它才能独立跑通）；
-  **本单新增的是 `20261209_0002`（`overdue_level_notified` + 扫描索引）、`20261209_0003`（`crm_outbox`）、
-  `20261209_0004`（`crm_outbox.dedup_key` + 部分唯一索引 `uq_crm_outbox_dedup`）**。
+- 迁移含三支：`20261209_0001` 是平台既有 `crm_lead` 基线，**本单不假设空库**——
+  全新环境 `alembic upgrade head` 一次到位；若目标库已存在 `crm_lead`，运维先
+  `alembic stamp 20261209_0001` 把基线标记为已完成，再 `upgrade head` 只执行本单的 `0002`→`0003`。
+  **本单新增的是 `20261209_0002`（`overdue_level_notified` + 扫描索引）与 `20261209_0003`（`crm_outbox`）**。
 - 密钥只从环境变量读；仓库内不含任何凭据，`alembic.ini` 不写连接串。
 - 本单只产生事件，通知的实际发送由其它模块消费发件箱完成。

@@ -37,10 +37,10 @@ def _total(db) -> int:
         return session.execute(select(func.count()).select_from(OutboxEvent)).scalar_one()
 
 
-def test_reverse_control_broken_dedup_key_would_duplicate(db, monkeypatch) -> None:
-    """把幂等键打坏（每次插入都用新键）：同一线索连跑两次出现 2 条 L1 事件。
+def test_reverse_control_broken_guard_would_duplicate(db, monkeypatch) -> None:
+    """把条件 UPDATE 换成恒真版：同一线索连跑两次会写出 2 条 L1 事件。
 
-    证明「只 1 条」这条断言不是恒真——一旦幂等键失效，检查立刻变红。
+    证明「只 1 条」这条断言不是恒真——一旦条件更新失效，检查立刻变红。
     """
     lead = make_lead(minutes_overdue=30)
     with db.session() as session:
@@ -48,27 +48,20 @@ def test_reverse_control_broken_dedup_key_would_duplicate(db, monkeypatch) -> No
 
     assert _scan(db).events_total == 1
 
-    counter = {"n": 0}
-
-    def _broken_dedup_key(lead_id, level, due_at):
-        counter["n"] += 1
-        return f"{lead_id}:{level}:{due_at.isoformat()}:{counter['n']}"
-
-    monkeypatch.setattr("crm.jobs.scan.dedup_key", _broken_dedup_key)
     monkeypatch.setattr("crm.jobs.scan._claim_levels", _broken_claim_always_true)
     monkeypatch.setattr("crm.jobs.scan.needs_notification", _broken_needs_notification)
     stats = _scan(db)
     monkeypatch.undo()
 
-    assert stats.events_total == 1, "缺陷守卫放行同一条线索，且幂等键失效 → 又写 1 条"
+    assert stats.events_total == 1, "缺陷守卫放行同一条线索 → 又写 1 条"
     assert _total(db) == 2, (
-        "对照生效：幂等键失效后同一线索重复产生了事件（2 条），"
+        "对照生效：去重失效后同一线索重复产生了事件（2 条），"
         "证明 AC2 的『只 1 条』断言确实会因去重缺失而变红"
     )
 
 
-def test_reverse_control_broken_guard_is_caught_by_dedup_key(db, monkeypatch) -> None:
-    """把去重闸门换成恒真版：幂等键仍挡住重复——两层防线的分工由此可验证。"""
+def test_reverse_control_broken_prescreen_is_caught_by_real_guard(db, monkeypatch) -> None:
+    """只把应用层预筛换成恒真版：真实条件 UPDATE 仍挡住重复——两层分工由此可验证。"""
     lead = make_lead(minutes_overdue=30)
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])

@@ -1,5 +1,5 @@
 server: PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
-schema: ev_mig_fdaefc53
+schema: ev_mig_57694daf
 
 columns:
   crm_lead.id uuid null=NO

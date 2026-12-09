@@ -1,5 +1,5 @@
 server: PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
-schema: ev_mig_fdaefc53
+schema: ev_mig_57694daf
 
 columns:
   crm_lead.id uuid null=NO
@@ -19,7 +19,6 @@ columns:
   crm_outbox.payload jsonb null=NO
   crm_outbox.created_at timestamp with time zone null=NO
   crm_outbox.published_at timestamp with time zone null=YES
-  crm_outbox.dedup_key character varying null=YES
 
 indexes:
   alembic_version.alembic_version_pkc
@@ -30,7 +29,6 @@ indexes:
   crm_outbox.crm_outbox_pkey
   crm_outbox.ix_crm_outbox_pending
   crm_outbox.ix_crm_outbox_type_created
-  crm_outbox.uq_crm_outbox_dedup
 
 constraints:
   alembic_version alembic_version_pkc :: PRIMARY KEY (version_num)

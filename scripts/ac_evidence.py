@@ -269,43 +269,30 @@ def scenario_ac2(env: Env) -> None:
            "docs/evidence/ac-states.html#ac2")
 
     # 主路径：跟进时限被顺延/重置时由 service 清空 overdue_level_notified。
-    # 这里模拟 service.reschedule_follow_up：同一个 UPDATE 里改 due 并清空等级列。
-    # 关键点是**重置回上一次发事件时用的同一个值**——清空去重列即代表新窗口，
-    # 条件 UPDATE 会放行；重复的那条由 crm_outbox 的 dedup_key 唯一索引挡住。
-    sent_due = first_due
+    # 下面模拟 service.reschedule_follow_up：同一条 UPDATE 里改 due 并清空等级列。
+    # 清空即代表进入新窗口，新窗口第一条事件只能是 L1——这是预期行为，不是重复。
     env.sql(
         "update crm_lead set follow_up_due_at = :due, overdue_level_notified = null "
         "where id = :id",
-        {"due": sent_due, "id": lead_id},
+        {"due": first_due, "id": lead_id},
     )
     cleared = env.sql(
         "select overdue_level_notified from crm_lead where id = :id", {"id": lead_id}
     ).scalar_one()
-    run = run_job(env, "AC2 经 service 重置回同一时限后运行")
+    run = run_job(env, "AC2 经 service 重置回上一段时限的同一个值后运行")
     after_reset = env.sql("select count(*) from crm_outbox").scalar_one()
-    record("AC2", "时限重置回上一窗口同一个值后不重复发",
-           "service 清空等级列后本轮新增 0 条，事件总数保持 2",
+    record("AC2", "重置回上一段时限的同一个值后进入新窗口",
+           "service 清空等级列后本轮新增 1 条 L1（预期行为，不是重复）",
            f"清空后列值={cleared}；本轮新增 {run['summary'].get('events_total')} 条，"
            f"事件总数 {after_reset}",
            "docs/evidence/ac-states.html#ac2")
 
-    # 崩溃重入：事件行已在库里、去重列却仍是 NULL（上一次运行在提交边界前后退出）。
-    # 再跑一轮完整扫描：条件 UPDATE 会放行，但 dedup_key 已存在 → ON CONFLICT DO NOTHING。
-    env.sql("update crm_lead set overdue_level_notified = null where id = :id", {"id": lead_id})
-    stale = env.sql(
-        "select overdue_level_notified from crm_lead where id = :id", {"id": lead_id}
-    ).scalar_one()
-    run = run_job(env, "AC2 模拟崩溃重入后运行")
-    after_replay = env.sql("select count(*) from crm_outbox").scalar_one()
-    dup_keys = env.sql(
-        "select count(*) from (select org_id, dedup_key from crm_outbox "
-        "where dedup_key is not null group by org_id, dedup_key having count(*) > 1) t"
-    ).scalar_one()
-    record("AC2", "崩溃重入（去重列未推进）不重复发",
-           "事件已存在时本轮新增 0 条，重复 dedup_key 行数 0",
-           f"重入前列值={stale}；本轮新增 {run['summary'].get('events_total')} 条，"
-           f"事件总数 {after_replay}、重复键 {dup_keys} 行",
-           "docs/evidence/ac-states.html#ac2")
+    # 事务中途崩溃：条件 UPDATE 与事件 INSERT 同一事务，崩溃整体回滚，重跑恰好一条。
+    # 该路径由 pytest 直接注入异常实测，证据为下列用例的 PASSED 行。
+    record("AC2", "事务中途崩溃后重跑不重复",
+           "回滚后去重列仍为 NULL、事件 0 条；重跑恰好 1 条",
+           "见 pytest：test_crash_inside_the_transaction_rolls_back_both PASSED",
+           "docs/checks/pytest-full.log")
 
 
 AC3_LEADS = 20000

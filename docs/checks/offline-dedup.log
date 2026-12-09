@@ -2,7 +2,7 @@ $ python scripts/offline_dedup_demo.py
 exit code: 0
 same window x3            -> fired=[1, None, None] events=1
 escalate to L2, run twice -> fired=[2, None] events=2
-reset to the same due     -> same_due=True fired=None events=1
-crash replay              -> fired=None events=1
+reset to the same due     -> same_due=True fired=1 events=2
+crash inside transaction  -> rolled_back=True retry=1 events=1
 new due, 30h overdue      -> fired=2 events=2
-ALL SCENARIOS OK
+ALL SCENARIOS OK
