@@ -1,19 +1,21 @@
 # 匿名可读实测（无任何凭据；curl 默认不发送 Authorization 头）
-# 采集时间 2026-12-10 05:51 +08:00；本轮为回退后重推（远端 main 62 个受版本控制文件）
+# 采集时间 2026-12-10 06:50 +08:00；第 6 轮改造后重推（远端 main 62 个受版本控制文件）
 
 https://github.com/liaoyuqing/clawhunt-2934-lead-followup-scan  ->  HTTP 200
 https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/README.md  ->  HTTP 200
-https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/crm/jobs/scan.py  ->  HTTP 200
-https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0004_lead_overdue_notified_due_at.py  ->  HTTP 200
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/crm/jobs/scan.py  ->  HTTP 200（含 dedup_key 与 ON CONFLICT DO NOTHING）
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0004_crm_outbox_dedup_key.py  ->  HTTP 200
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/scripts/offline_dedup_demo.py  ->  HTTP 200
 https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/docs/checks/ac-states.log  ->  HTTP 200
 https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/docs/evidence/ac-states-ac4.png  ->  HTTP 200
-https://codeload.github.com/liaoyuqing/clawhunt-2934-lead-followup-scan/tar.gz/refs/heads/main  ->  HTTP 200（1139484 字节）
+https://codeload.github.com/liaoyuqing/clawhunt-2934-lead-followup-scan/tar.gz/refs/heads/main  ->  HTTP 200（1139784 字节）
 
-# 已废弃的窗口代数实现确已从远端消失
+# 已废弃实现确已从远端消失
+https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0004_lead_overdue_notified_due_at.py  ->  HTTP 404
 https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0005_lead_followup_window.py  ->  HTTP 404
-https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/scripts/trigger_evidence.py  ->  HTTP 404
 
 # 远端树与本地一致
 git ls-tree -r --name-only origin/main  ->  62 个文件
-codeload tarball 解包  ->  62 个文件，四支迁移 0001/0002/0003/0004
-tarball 全新解包跑 pytest  ->  73 passed in 219.68s，退出码 0
+alembic/versions  ->  0001 / 0002 / 0003 / 0004_crm_outbox_dedup_key
+codeload tarball 解包  ->  62 个文件，与本地工作区逐文件 SHA256 62/62 相同
+tarball 全新解包跑 pytest  ->  75 passed in 166.69s，退出码 0
