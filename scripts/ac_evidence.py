@@ -265,6 +265,25 @@ def scenario_ac2(env: Env) -> None:
            f"总数 {count2}，本轮新增 {run['summary'].get('events_total')}",
            "docs/evidence/ac-states.html#ac2")
 
+    # 漏报回归：把跟进时限改成另一段已经逾期的窗口，但**不清空** overdue_level_notified（仍为 2）。
+    # 旧实现会认为「已发 L2，L1 更低不必发」，导致新窗口一条事件都没有；本实现识别出新窗口并补发 L1。
+    new_due = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=30)
+    env.sql("update crm_lead set follow_up_due_at = :due where id = :id",
+            {"due": new_due, "id": lead_id})
+    stale = env.sql(
+        "select overdue_level_notified, overdue_notified_due_at, follow_up_due_at "
+        "from crm_lead where id = :id", {"id": lead_id}
+    ).one()
+    run = run_job(env, "AC2 时限被改写但未清空去重列")
+    levels_after = env.sql(
+        "select payload->>'overdue_level' from crm_outbox order by payload->>'overdue_level'"
+    ).scalars().all()
+    record("AC2", "时限被改写（未调 reset）后新窗口的 L1",
+           "新窗口补发 L1：本轮新增 1 条 L1 事件，等级序列 1,1,2",
+           f"改写前列值={stale[0]}、记录时限≠当前时限={stale[1] != stale[2]}；"
+           f"本轮新增 {run['summary'].get('events_total')} 条，等级序列 {','.join(levels_after)}",
+           "docs/evidence/ac-states.html#ac2")
+
 
 AC3_LEADS = 20000
 

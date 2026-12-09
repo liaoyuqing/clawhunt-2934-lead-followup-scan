@@ -6,7 +6,7 @@ import datetime as dt
 import uuid
 from dataclasses import dataclass, field
 
-from sqlalchemy import SmallInteger, and_, column, func, or_, select, update, values
+from sqlalchemy import DateTime, SmallInteger, and_, column, func, or_, select, update, values
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -18,6 +18,7 @@ from crm.leads.overdue import (
     LEVEL_L3,
     OverdueThresholds,
     build_payload,
+    is_new_window,
     overdue_level,
     overdue_minutes,
 )
@@ -29,7 +30,11 @@ DEFAULT_BATCH_SIZE = 500
 # VALUES 派生表的列必须保持无 label：给 column() 加 label() 会让 SQLAlchemy 在
 # UPDATE ... FROM (VALUES ...) 里丢掉 FROM 子句（实测编译结果只剩裸列名），
 # 因此这里只声明匿名列，靠 AS claimed (id, level) 提供名字。
-_CLAIMED_COLS = (column("id", PgUUID(as_uuid=True)), column("level", SmallInteger))
+_CLAIMED_COLS = (
+    column("id", PgUUID(as_uuid=True)),
+    column("level", SmallInteger),
+    column("due_at", DateTime(timezone=True)),
+)
 
 
 @dataclass
@@ -108,6 +113,7 @@ def _fetch_batch(
             Lead.owner_user_id,
             Lead.follow_up_due_at,
             Lead.overdue_level_notified,
+            Lead.overdue_notified_due_at,
         )
         .where(Lead.status.in_(LeadStatus.scanned()))
         .where(Lead.deleted_at.is_(None))
@@ -133,15 +139,17 @@ def _process_batch(
     thresholds: OverdueThresholds,
     stats: ScanStats,
 ) -> None:
-    """先用一次条件 UPDATE 抢占去重列，只有真正推进了列值的线索才写事件。"""
-    candidates: list[tuple[uuid.UUID, int]] = []
+    """先用一次条件 UPDATE 抢占去重列，只有真正推进了列值（或进入新窗口）的线索才写事件。"""
+    candidates: list[tuple[uuid.UUID, int, dt.datetime]] = []
     computed: dict[uuid.UUID, tuple[object, int, int]] = {}
     for row in rows:
         minutes = overdue_minutes(row.follow_up_due_at, now)
         level = overdue_level(minutes, thresholds)
         computed[row.id] = (row, minutes, level)
-        if needs_notification(row.overdue_level_notified, level):
-            candidates.append((row.id, level))
+        if needs_notification(
+            row.overdue_level_notified, level, row.overdue_notified_due_at, row.follow_up_due_at
+        ):
+            candidates.append((row.id, level, row.follow_up_due_at))
 
     if not candidates:
         return
@@ -167,29 +175,46 @@ def _process_batch(
     session.execute(insert(OutboxEvent), events)
 
 
-def needs_notification(notified: int | None, level: int) -> bool:
-    """去重判定（应用层第一道闸）：已发等级为空或低于当前等级才需要发事件。
+def needs_notification(
+    notified: int | None,
+    level: int,
+    notified_due_at: dt.datetime | None = None,
+    follow_up_due_at: dt.datetime | None = None,
+) -> bool:
+    """去重判定（应用层第一道闸）：未发过、等级升高、或已进入新的跟进时限窗口才发。
+
+    - 已发等级为空 → 发；
+    - 当前等级高于已发等级 → 发（升级）；
+    - 记录的 due 与当前 due 不等 → 时限被改过，视为新窗口，已发等级归零重算（从 L1 起）；
+    - 其余（同一窗口、同级或更低等级）→ 不发。
 
     真正的并发兜底在 _claim_levels 的数据库条件更新里；这个函数只做批量预筛，
     避免为已发过的线索生成候选、减少一次 UPDATE 的往返。
     """
+    if follow_up_due_at is not None and is_new_window(notified, notified_due_at, follow_up_due_at):
+        return True
     return notified is None or notified < level
 
 
-def _claim_levels(session: Session, candidates: list[tuple[uuid.UUID, int]]) -> list[uuid.UUID]:
-    """UPDATE crm_lead SET overdue_level_notified = 等级 WHERE 旧值为空或更小 RETURNING id。
+def _claim_levels(
+    session: Session, candidates: list[tuple[uuid.UUID, int, dt.datetime]]
+) -> list[uuid.UUID]:
+    """条件 UPDATE 抢占去重列：(列值为空 or 旧等级更小 or 记录的时限与当前 due 不等) RETURNING id。
 
     这是比 Redis 锁更强的数据库级兜底：即使两个实例同时跑（锁过期或锁失效），
     只有真正把列值往前推进的那次 UPDATE 能 RETURNING 到行，另一次拿到 0 行、不写事件。
+    第三个放行条件是「新窗口」：follow_up_due_at 被改写后，旧等级（哪怕是 3）不再压制新窗口，
+    否则新时限里的 L1 会被永久漏报。
     同一批里同一线索只保留最高等级，避免重复键。
     """
-    highest: dict[uuid.UUID, int] = {}
-    for lead_id, level in candidates:
+    highest: dict[uuid.UUID, tuple[int, dt.datetime]] = {}
+    for lead_id, level, due_at in candidates:
         current = highest.get(lead_id)
-        if current is None or level > current:
-            highest[lead_id] = level
+        if current is None or level > current[0]:
+            highest[lead_id] = (level, due_at)
 
-    v = values(*_CLAIMED_COLS, name="claimed").data(list(highest.items())).alias("claimed")
+    rows = [(lead_id, level, due_at) for lead_id, (level, due_at) in highest.items()]
+    v = values(*_CLAIMED_COLS, name="claimed").data(rows).alias("claimed")
     lead = Lead.__table__
     stmt = (
         update(lead)
@@ -198,9 +223,14 @@ def _claim_levels(session: Session, candidates: list[tuple[uuid.UUID, int]]) -> 
             or_(
                 lead.c.overdue_level_notified.is_(None),
                 lead.c.overdue_level_notified < v.c.level,
+                lead.c.overdue_notified_due_at.is_distinct_from(v.c.due_at),
             )
         )
-        .values(overdue_level_notified=v.c.level, updated_at=func.now())
+        .values(
+            overdue_level_notified=v.c.level,
+            overdue_notified_due_at=v.c.due_at,
+            updated_at=func.now(),
+        )
         .returning(lead.c.id)
         .execution_options(synchronize_session=False)
     )

@@ -1,3 +1,5 @@
+# Development / test dependencies (ASCII only: pip reads these files with the
+# platform locale on Windows, so non-ASCII comments break installs under GBK).
 -r requirements.txt
 pytest==8.4.2
 pytest-timeout==2.3.1

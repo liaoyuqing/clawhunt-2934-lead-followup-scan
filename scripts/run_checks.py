@@ -121,11 +121,15 @@ def main() -> int:
             "elapsed_ms": int(perf.group(4)),
         }
 
+    # 先落一份原始汇总；随后脱敏（洗本机路径、连接串口令、IP）由 sanitize_logs.py 完成，
+    # 它会把本次脱敏的退出码写回同一个 summary.json，让「日志已脱敏」本身也有证据。
     (CHECKS / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    sanitize_code, _ = run([sys.executable, "scripts/sanitize_logs.py"], "sanitize.log", env)
+    summary["sanitize_exit"] = sanitize_code
     print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0 if (pytest_code == 0 and mig_code == 0) else 1
+    return 0 if (pytest_code == 0 and mig_code == 0 and sanitize_code == 0) else 1
 
 
 if __name__ == "__main__":

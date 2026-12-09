@@ -75,9 +75,32 @@ class Db:
         self.factory = factory
         self.schema = schema
 
+    def _open(self) -> Session:
+        """建会话并立刻真实建连。
+
+        测试库在公网上，偶发 connect timeout 属于链路抖动而不是用例失败：
+        这里对「建立连接」这一步做退避重试（每次换一个全新会话，避免复用被污染的连接），
+        连上之后的业务断言不做任何重试，失败仍然照常变红。
+        """
+        from sqlalchemy.exc import OperationalError
+
+        last: Exception | None = None
+        for index in range(4):
+            session = self.factory()
+            try:
+                session.connection()
+                return session
+            except OperationalError as exc:
+                last = exc
+                session.close()
+                if index == 3:
+                    break
+                time.sleep(2.0 * (index + 1))
+        raise last  # type: ignore[misc]
+
     @contextmanager
     def session(self) -> Iterator[Session]:
-        session = self.factory()
+        session = self._open()
         try:
             yield session
             session.commit()

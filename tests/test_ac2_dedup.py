@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from crm.jobs.scan import scan_once
 from crm.leads.overdue import OverdueThresholds
@@ -96,9 +96,14 @@ def test_ac2_reset_makes_next_window_start_from_l1(db) -> None:
 
     with db.session() as session:
         row = session.execute(
-            select(Lead.overdue_level_notified, Lead.follow_up_due_at)
+            select(
+                Lead.overdue_level_notified,
+                Lead.overdue_notified_due_at,
+                Lead.follow_up_due_at,
+            )
         ).one()
         assert row.overdue_level_notified is None
+        assert row.overdue_notified_due_at is None
         assert row.follow_up_due_at == new_due
 
     # 新时限又逾期 30 分钟：重新发 L1
@@ -109,6 +114,92 @@ def test_ac2_reset_makes_next_window_start_from_l1(db) -> None:
     assert stats.events == {1: 1, 2: 0, 3: 0}
     with db.session() as session:
         assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2]
+
+
+def test_ac2_due_reset_without_service_still_emits_new_l1(db) -> None:
+    """漏报回归：已发 L3 的线索，跟进时限被直接改写（**不调用** reset 函数），
+    新时限再次逾期 30 分钟时必须重新产生一条 L1 事件，而不是被旧等级 3 压制跳过。"""
+    lead = make_lead(minutes_overdue=80 * 60)
+    with db.session() as session:
+        session.execute(Lead.__table__.insert(), [lead])
+        first = scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
+    assert first.events == {1: 0, 2: 0, 3: 1}
+
+    # 有人把跟进时限顺延到未来，但**没有**调用 reset_overdue_notified：
+    # 列里仍然留着 3，旧实现会认为「已发 L3，L1/L2/L3 都不必再发」，新窗口一条事件都没有。
+    new_due = FROZEN_NOW + dt.timedelta(hours=5)
+    with db.session() as session:
+        session.execute(
+            text("UPDATE crm_lead SET follow_up_due_at = :due, overdue_level_notified = 3"),
+            {"due": new_due},
+        )
+
+    # 时间推进到新时限之后 30 分钟：这是新窗口里的 L1
+    with db.session() as session:
+        stats = scan_once(
+            session, now=new_due + dt.timedelta(minutes=30), thresholds=THRESHOLDS
+        )
+    assert stats.processed == 1
+    assert stats.events == {1: 1, 2: 0, 3: 0}, (
+        "时限被改写后旧等级不再压制新窗口：必须补发一条新的 L1 事件"
+    )
+
+    with db.session() as session:
+        row = session.execute(
+            select(Lead.overdue_level_notified, Lead.overdue_notified_due_at)
+        ).one()
+        assert row.overdue_level_notified == 1
+        assert row.overdue_notified_due_at == new_due
+        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 3]
+
+
+def test_ac2_new_l1_window_then_normal_escalation(db) -> None:
+    """新窗口补发 L1 之后，后续升级仍按 L1 -> L2 -> L3 正常推进（不是每次都发）。"""
+    lead = make_lead(minutes_overdue=80 * 60)
+    with db.session() as session:
+        session.execute(Lead.__table__.insert(), [lead])
+        scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
+
+    new_due = FROZEN_NOW + dt.timedelta(hours=5)
+    with db.session() as session:
+        session.execute(
+            text("UPDATE crm_lead SET follow_up_due_at = :due"), {"due": new_due}
+        )
+
+    # 新窗口 L1
+    with db.session() as session:
+        assert scan_once(
+            session, now=new_due + dt.timedelta(minutes=30), thresholds=THRESHOLDS
+        ).events == {1: 1, 2: 0, 3: 0}
+    # 同一窗口再跑：不发
+    with db.session() as session:
+        assert scan_once(
+            session, now=new_due + dt.timedelta(minutes=45), thresholds=THRESHOLDS
+        ).events_total == 0
+    # 新窗口里升到 L2：发一条
+    with db.session() as session:
+        assert scan_once(
+            session, now=new_due + dt.timedelta(hours=30), thresholds=THRESHOLDS
+        ).events == {1: 0, 2: 1, 3: 0}
+    with db.session() as session:
+        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2, 3]
+
+
+def test_ac2_same_window_dedup_survives_due_column_echo(db) -> None:
+    """同一时限窗口内，把 due 原值再写一遍（值不变）不算新窗口，仍然只发 1 条。"""
+    lead = make_lead(minutes_overdue=30)
+    with db.session() as session:
+        session.execute(Lead.__table__.insert(), [lead])
+        scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
+
+    with db.session() as session:
+        session.execute(
+            text("UPDATE crm_lead SET follow_up_due_at = follow_up_due_at")
+        )
+        stats = scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
+    assert stats.events_total == 0
+    with db.session() as session:
+        assert len(_events(session)) == 1
 
 
 def test_ac2_clock_rollback_does_not_lower_notified_level(db) -> None:

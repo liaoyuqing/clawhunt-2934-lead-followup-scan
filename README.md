@@ -17,7 +17,7 @@
 | Alembic | 1.20.1 | 两项迁移 |
 | psycopg | 3.3.9 | PostgreSQL 驱动 |
 | redis-py | 6.4.0 | 分布式锁 |
-| PostgreSQL | 16.16 + pgvector 0.8.7 | 线索表与发件箱（迁移在 16 上真跑） |
+| PostgreSQL | 16.16（真连） | 线索表与发件箱（迁移在 16 上真跑；本单不用 pgvector） |
 | Redis | 7.2.14 | 锁 `crm:lock:lead_followup_scan` |
 
 安装：
@@ -31,13 +31,16 @@ python -m venv .venv
 启动（所有配置只从环境变量读，见 `crm/config.py`）：
 
 ```bash
-export CRM_DATABASE_URL="postgresql+psycopg://<user>:<password>@<host>:5433/<db>"
-export CRM_REDIS_URL="redis://:<password>@<host>:6379/15"
+export CRM_DATABASE_URL="postgresql+psycopg://<db-user>:<db-password>@<db-host>:5433/<db-name>"
+export CRM_REDIS_URL="redis://:<redis-password>@<redis-host>:6379/<redis-db>"
 export CRM_LEAD_OVERDUE_L2_HOURS=24     # 可选，默认 24
 export CRM_LEAD_OVERDUE_L3_HOURS=72     # 可选，默认 72
 python -m alembic upgrade head          # 先跑迁移
 python -m crm.jobs.lead_followup_scan   # 单次扫描，调度器每 5 分钟调一次
 ```
+
+**尖括号内为占位符**（`<db-user>`、`<db-password>`、`<db-host>`、`<db-name>`、`<redis-password>`）；
+真实凭据由部署环境通过环境变量注入，不写入仓库、日志或本文档。
 
 预期输出：stdout 只打印**一行 JSON**，形如
 `{"batches":1,"elapsed_ms":41,"event":"crm.lead.followup_scan","events":{"L1":3,"L2":0,"L3":0},"events_total":3,"outcome":"completed","processed":3,"scanned":3,"skipped":0,"thresholds":{"l2_minutes":1440,"l3_minutes":4320}}`。
@@ -69,25 +72,41 @@ python -m crm.jobs.lead_followup_scan   # 单次扫描，调度器每 5 分钟�
 | 72h00m | L3 | 恰好 72h 归 L3 |
 | 80h00m | L3 | |
 
-## 3. 防重复：`overdue_level_notified`
+## 3. 防重复：`overdue_level_notified` + `overdue_notified_due_at`
 
-线索表新增 `overdue_level_notified smallint NULL`（`CHECK IN (1,2,3)`）记录已发到哪一级。
-每批处理时**先**执行一次条件更新，只有真的把列值往前推进的线索才写事件：
+线索表新增两列（迁移 `20261209_0002` 与 `20261209_0004`）：
+
+| 列 | 类型 | 含义 |
+| --- | --- | --- |
+| `overdue_level_notified` | smallint NULL，CHECK IN (1,2,3) | 本窗口已发到哪一级 |
+| `overdue_notified_due_at` | timestamptz NULL | 上面这个等级是在哪个 `follow_up_due_at` 上发出的 |
+
+每批处理时**先**执行一次条件更新，只有真的把列值往前推进、或进入了新时限窗口的线索才写事件：
 
 ```sql
-UPDATE crm_lead SET overdue_level_notified = :level
-WHERE id = :lead_id AND (overdue_level_notified IS NULL OR overdue_level_notified < :level)
+UPDATE crm_lead SET overdue_level_notified = :level,
+                    overdue_notified_due_at = :due_at,
+                    updated_at = now()
+WHERE id = :lead_id
+  AND (overdue_level_notified IS NULL            -- 本窗口还没发过
+    OR overdue_level_notified < :level            -- 等级升高
+    OR overdue_notified_due_at IS DISTINCT FROM :due_at)  -- 时限被改过 → 新窗口
 RETURNING id;
 ```
 
-值相等或更大 → 0 行返回 → 不写事件。因此同一线索连跑 3 次只有 1 条 L1；升到 L2 时（1 < 2）再发 1 条。
+值相等或更大且时限没变 → 0 行返回 → 不写事件。因此同一线索连跑 3 次只有 1 条 L1；升到 L2 时（1 < 2）再发 1 条。
 **事件写入与列值更新在同一事务**：每批一个事务提交，中途失败只丢当前批，已提交的批保留且不会重发。
+
+第三个放行条件是**新窗口识别**：跟进时限被顺延/重置后，记录的 `overdue_notified_due_at` 与当前
+`follow_up_due_at` 不再相等，旧等级（哪怕已发到 3）不再压制新窗口，扫描任务自动从 L1 重新计发。
+**这一步不依赖调用方记得清空**——即使有人直接 `UPDATE crm_lead SET follow_up_due_at = ...` 而没走 service，
+也不会漏报新窗口的 L1（回归用例 `tests/test_ac2_dedup.py::test_ac2_due_reset_without_service_still_emits_new_l1`）。
 
 这道数据库级条件更新比 Redis 锁更可靠：即使锁失效、两个实例同时跑，也只有一次 UPDATE 能 RETURNING 到行。
 （`tests/test_ac3_lock.py::test_ac3_concurrent_scans_never_duplicate_events` 绕过锁直接并发验证。）
 
-**重置约定**：跟进时限被顺延或重置时，必须调用 `crm.leads.service.reset_overdue_notified(session, lead_ids, new_due_at)`，
-它会同一语句里把 `overdue_level_notified` 置空（可选同时改写 `follow_up_due_at`）。其它模块改 due 时间时走它，别直接写列。
+**显式入口**：`crm.leads.service.reset_overdue_notified(session, lead_ids, new_due_at)` 在同一语句里把
+两列一起置空（可选同时改写 `follow_up_due_at`）。改 due 时间时推荐走它，但它已不是正确性的必要条件。
 
 ## 4. 事件发件箱
 
@@ -140,11 +159,11 @@ payload 字段（`tests/test_ac1_levels.py::test_ac1_payload_fields_complete` �
 | 处理条数 | 10000 | 10000 |
 | 事件条数 | 10000 | 10000 |
 | 批次数 | 20 | 500/批 |
-| 单次运行耗时 | **7805 ms**（`scan_once` 内计时 7805 ms；整条用例含建表与灌数 26.16 s） | < 60000 ms |
+| 单次运行耗时 | **9270 ms**（全量用例内输出）；独立 `-s` 运行另记 **10039 ms**；历史三次独立运行 8099 / 9270 / 10039 ms，最慢占预算 17% | < 60000 ms |
 
-原始输出（`docs/checks/ac4-perf.log`）：
+原始输出（`docs/checks/ac4-perf.log`、`docs/checks/summary.json` 的 `ac4_perf`）：
 ```
-AC4_PERF processed=10000 events=10000 batches=20 elapsed_ms=7805
+AC4_PERF processed=10000 events=10000 batches=20 elapsed_ms=10039
 ```
 
 ## 7. 测试
@@ -152,8 +171,8 @@ AC4_PERF processed=10000 events=10000 batches=20 elapsed_ms=7805
 需要两个真实服务（本单要求，不使用 fakeredis）：
 
 ```bash
-export CRM_TEST_DATABASE_URL="postgresql+psycopg://<user>:<password>@<host>:5433/<db>"   # 空库，用例自建 schema
-export CRM_TEST_REDIS_URL="redis://:<password>@<host>:6379/15"                            # 真实 Redis，DB 15
+export CRM_TEST_DATABASE_URL="postgresql+psycopg://<db-user>:<db-password>@<db-host>:5433/<db-name>"  # 空库，用例自建 schema
+export CRM_TEST_REDIS_URL="redis://:<redis-password>@<redis-host>:6379/<redis-db>"                     # 真实 Redis
 .venv/Scripts/python -m pytest -v
 ```
 
@@ -163,14 +182,16 @@ export CRM_TEST_REDIS_URL="redis://:<password>@<host>:6379/15"                  
 | --- | --- | --- |
 | `tests/test_overdue.py` | 分级纯函数、10 个边界点、非法阈值、payload 契约 | 全部 passed |
 | `tests/test_ac1_levels.py` | AC1 三档 + 24h/72h 两个边界、状态白名单、未到期、软删、payload 完整 | 全部 passed |
-| `tests/test_ac2_dedup.py` | AC2 连跑 3 次只 1 条、升 L2 再 1 条、重置后从 L1 重发、时间回拨不降级、混合批 | 全部 passed |
+| `tests/test_ac2_dedup.py` | AC2 连跑 3 次只 1 条、升 L2 再 1 条、重置后从 L1 重发、**时限被直接改写不经 reset 也补发新窗口 L1**、新窗口后正常升级、due 原值回写不误判、时间回拨不降级、混合批 | 全部 passed |
 | `tests/test_ac3_lock.py` | AC3 抢锁、TTL、Lua 释放、过期重取、双进程抢锁、绕过锁并发不重发 | 全部 passed |
 | `tests/test_ac4_perf.py` | AC4 1 万条耗时 < 60s、第二轮幂等 | 全部 passed（标记 slow） |
 | `tests/test_scan_paging.py` | 1201 条跨三批不重不漏、相同 due 的复合游标、升序、参数校验、空库 | 全部 passed |
 | `tests/test_job_entry.py` | 入口退出码 0/2、锁被占不处理、一行 JSON、配置校验 | 全部 passed |
 | `tests/test_reverse_control.py` | 反向对照：打坏去重闸门/锁/边界后断言会变红 | 全部 passed |
 
-完整实测：**66 passed**，原始输出见 `docs/checks/pytest-full.log`（`docs/checks/summary.json` 为机器可读汇总）。
+完整实测：**69 passed、退出码 0**，原始输出见 `docs/checks/pytest-full.log`（`docs/checks/summary.json` 为机器可读汇总）。
+`CRM_TEST_DATABASE_URL` / `CRM_TEST_REDIS_URL` 必须指向**空的测试库与真实 Redis 实例**（用例自建 schema，不使用 fakeredis）。
+Windows 下 `pip install -r requirements-dev.txt` 可直接跑通：两个 requirements 文件只含 ASCII 注释，不会触发 GBK 解码错误。
 
 AC3 的双实例证据由 `scripts/ac_evidence.py` 现场跑：先启动实例 A，轮询到锁键出现后立刻启动实例 B，
 两个进程各自的 stdout 与退出码都原样记进 `docs/checks/ac-runs.json`。
@@ -183,26 +204,29 @@ AC3 的双实例证据由 `scripts/ac_evidence.py` 现场跑：先启动实例 A
 | `docs/checks/ac-runs.json` | 每次真实运行的 stdout 行、退出码、汇总 |
 | `docs/checks/pytest-full.log` | 全量 pytest 原始输出 |
 | `docs/checks/alembic-upgrade.log` | 迁移在 PG16 上的 upgrade/downgrade/upgrade 原始输出 |
-| `docs/checks/schema-after.log` | 迁移后的列、索引、约束清单（含 `overdue_level_notified` 与 `crm_outbox`） |
-| `docs/checks/summary.json` | 机器可读汇总（通过数、退出码、耗时） |
+| `docs/checks/schema-after.log` | 迁移后的列、索引、约束清单（含 `overdue_level_notified`、`overdue_notified_due_at` 与 `crm_outbox`） |
+| `docs/checks/summary.json` | 机器可读汇总（通过数、退出码、耗时、脱敏退出码） |
+| `docs/checks/sanitize.log` | 日志脱敏（本机路径、连接串口令、IP → 占位符）的原始输出 |
 | `docs/evidence/ac-states.png` | AC 实测数据页整页截图 |
 | `docs/evidence/ac-states-ac1.png` | AC1 区块截图（三档事件各 1 条，payload 分钟数 30/1800/4800） |
-| `docs/evidence/ac-states-ac2.png` | AC2 区块截图（总数 1 → 2 → 2，`overdue_level_notified`=2） |
-| `docs/evidence/ac-states-ac3.png` | AC3 区块截图（completed/locked、退出码 0/0、事件 20000、TTL 239969ms） |
-| `docs/evidence/ac-states-ac4.png` | AC4 区块截图（processed 10000、elapsed 8494ms、退出码 0） |
+| `docs/evidence/ac-states-ac2.png` | AC2 区块截图（总数 1 → 2 → 2，`overdue_level_notified`=2，末行「时限被改写后补发 L1」） |
+| `docs/evidence/ac-states-ac3.png` | AC3 区块截图（completed/locked、退出码 0/0、事件 20000、TTL 239966ms） |
+| `docs/evidence/ac-states-ac4.png` | AC4 区块截图（processed 10000、elapsed 9270ms、退出码 0） |
 
 重新生成：
 
 ```bash
 python scripts/migration_evidence.py   # 迁移与结构证据
-python scripts/run_checks.py           # pytest 与汇总
+python scripts/run_checks.py           # pytest 与汇总（末尾自动跑脱敏）
 python scripts/ac_evidence.py          # AC 逐条运行 + 数据页
+python scripts/shot.py                 # 数据页截图
 ```
 
 ## 9. 交付说明与边界
 
 - 全部测试数据为虚构：org/owner 用固定 UUID，线索无任何真实企业或个人信息。
-- 迁移含三项：`20261209_0001` 是平台既有 `crm_lead` 基线（本单需要它才能独立跑通）；
-  **本单新增的是 `20261209_0002`（`overdue_level_notified` + 扫描索引）与 `20261209_0003`（`crm_outbox`）**。
+- 迁移含四项：`20261209_0001` 是平台既有 `crm_lead` 基线（本单需要它才能独立跑通）；
+  **本单新增的是 `20261209_0002`（`overdue_level_notified` + 扫描索引）、`20261209_0003`（`crm_outbox`）
+  与 `20261209_0004`（`overdue_notified_due_at` + 回填）**。
 - 密钥只从环境变量读；仓库内不含任何凭据，`alembic.ini` 不写连接串。
 - 本单只产生事件，通知的实际发送由其它模块消费发件箱完成。

@@ -9,13 +9,14 @@ AC2 | 同一线索连续运行 3 次的事件条数 | 1 | 1（三次运行各自
 AC2 | 逾期跨到下一等级新增事件 | 总数 2，等级 1,2 | 总数 2，等级 1,2，本轮新增 1 | docs/evidence/ac-states.html#ac2
 AC2 | overdue_level_notified 记录已发等级 | 2 | 2 | docs/checks/ac-runs.json
 AC2 | 同级再跑不重复发 | 事件总数保持 2 | 总数 2，本轮新增 0 | docs/evidence/ac-states.html#ac2
+AC2 | 时限被改写（未调 reset）后新窗口的 L1 | 新窗口补发 L1：本轮新增 1 条 L1 事件，等级序列 1,1,2 | 改写前列值=2、记录时限≠当前时限=True；本轮新增 1 条，等级序列 1,1,2 | docs/evidence/ac-states.html#ac2
 AC3 | 两个实例并发执行的结果 | 一个 completed、一个 locked（A 持锁期间启动 B，共 20000 条逾期线索） | 实际 ['completed', 'locked'] | docs/evidence/ac-states.html#ac3
 AC3 | 两个实例的退出码 | 均为 0 | [0, 0] | docs/checks/ac-runs.json
 AC3 | 并发下事件条数 | 20000（只有拿锁的实例处理，不重复） | 20000 | docs/evidence/ac-states.html#ac3
-AC3 | 锁 TTL | 240000ms（4 分钟） | 实测 239969ms | docs/evidence/ac-states.html#ac3
+AC3 | 锁 TTL | 240000ms（4 分钟） | 实测 239966ms | docs/evidence/ac-states.html#ac3
 AC4 | 处理条数 | 10000 | 10000 | docs/evidence/ac-states.html#ac4
-AC4 | 单次运行耗时 | 小于 60000ms | 8494ms | docs/evidence/ac-states.html#ac4
+AC4 | 单次运行耗时 | 小于 60000ms | 10271ms | docs/evidence/ac-states.html#ac4
 AC4 | 结构化日志字段 | 含 processed 与 elapsed_ms | 含 batches, elapsed_ms, event, events, events_total, outcome, processed, scanned, skipped, thresholds | docs/checks/ac-runs.json
 AC4 | 进程退出码 | 0 | 0 | docs/checks/ac-runs.json
 
-生成时间：2026-12-09T16:51:29.700581+00:00
+生成时间：2026-12-09T18:16:00.432270+00:00

@@ -18,11 +18,11 @@ THRESHOLDS = OverdueThresholds(l2_minutes=24 * 60, l3_minutes=72 * 60)
 
 
 def _broken_claim_always_true(session, candidates):
-    """缺陷版守卫：只要有事候选就直接返回全部 id，不做列值比较（模拟「忘了加 WHERE」）。"""
-    return [lead_id for lead_id, _level in candidates]
+    """缺陷版守卫：只候选就直接返回全部 id，不做列值比较（模拟「忘了加 WHERE」）。"""
+    return [item[0] for item in candidates]
 
 
-def _broken_needs_notification(notified, level) -> bool:
+def _broken_needs_notification(notified, level, *_rest) -> bool:
     """缺陷版预筛：永远认为需要发事件（模拟「忘了判断已发等级」）。"""
     return True
 
@@ -59,8 +59,9 @@ def test_reverse_control_real_guard_blocks_second_claim(db) -> None:
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
     with db.session() as session:
-        first = _claim_levels(session, [(lead["id"], 1)])
-        second = _claim_levels(session, [(lead["id"], 1)])
+        due = lead["follow_up_due_at"]
+        first = _claim_levels(session, [(lead["id"], 1, due)])
+        second = _claim_levels(session, [(lead["id"], 1, due)])
         assert first == [], "同级重放不应再抢占到行"
         assert second == []
 
@@ -71,7 +72,7 @@ def test_reverse_control_guard_allows_escalation(db) -> None:
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
     with db.session() as session:
-        won = _claim_levels(session, [(lead["id"], 2)])
+        won = _claim_levels(session, [(lead["id"], 2, lead["follow_up_due_at"])])
     assert won == [lead["id"]]
     with db.session() as session:
         assert session.execute(select(Lead.overdue_level_notified)).scalar_one() == 2
