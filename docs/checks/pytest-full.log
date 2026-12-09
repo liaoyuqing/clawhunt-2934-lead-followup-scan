@@ -1,6 +1,6 @@
 ============================= test session starts =============================
-platform win32 -- Python 3.11.16, pytest-8.4.2, pluggy-1.7.0 -- E:\AI接单\ClawHunt-4\delivery\work\2934\repo\.venv\Scripts\python.exe
-rootdir: E:\AI接单\Clawhunt-4\delivery\work\2934\repo
+platform win32 -- Python 3.11.16, pytest-8.4.2, pluggy-1.7.0 -- .venv\Scripts\python.exe
+rootdir: <repo>
 configfile: pyproject.toml
 testpaths: tests
 plugins: timeout-2.3.1
