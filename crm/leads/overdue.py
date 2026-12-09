@@ -53,22 +53,6 @@ def overdue_level(minutes: int, thresholds: OverdueThresholds) -> int:
     return LEVEL_L3
 
 
-def is_new_window(
-    notified: int | None,
-    notified_due_at: dt.datetime | None,
-    follow_up_due_at: dt.datetime,
-) -> bool:
-    """判断当前 follow_up_due_at 是否已不是「发过事件的那个跟进时限」。
-
-    只要已发过事件（notified 非空）且记录的时限与当前时限不相等，就说明跟进时限
-    被顺延/重置过：这是一段全新的窗口，等级要从 L1 重新计发，不能再拿旧等级压制。
-    即使调用方忘了清空 overdue_level_notified，扫描任务也能自己识别出来。
-    """
-    if notified is None:
-        return False
-    return notified_due_at != follow_up_due_at
-
-
 def level_name(level: int) -> str:
     try:
         return LEVEL_NAMES[level]

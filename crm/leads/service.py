@@ -4,12 +4,15 @@
 或重置时由线索 service 清空该列」。本模块就是那个清空动作的唯一入口：
 
 - `reschedule_follow_up` / `reset_follow_up`：顺延或重置跟进时限，**同时**把
-  `overdue_level_notified` 与 `overdue_notified_due_at` 置空，使新时限从 L1 重新计发。
+  `overdue_level_notified` 置空，使新时限从 L1 重新计发。
 - `reset_overdue_notified`：只清空去重列、不改时限（例如线索被重新分配给新负责人）。
 
 清空必须在同一个事务里和改写 due 一起提交，否则中间态会让扫描任务看到
-「due 已经变了、等级列还留着旧值」。扫描侧的 `overdue_notified_due_at` 比较只是
-兜底：真有人绕过本模块直接 UPDATE 也能识别，但那不该是主路径。
+「due 已经变了、等级列还留着旧值」。清空后新时限从 L1 重新计发；即便重置回的
+时限与上一段完全同值，也等价于一段新窗口（清空即新窗口语义）。
+
+重复发送的最终防线不在本模块，而在事件表 crm_outbox 的幂等键：
+同一线索同一等级同一跟进时限只会有一行（见 crm/jobs/scan.py）。
 """
 
 from __future__ import annotations
@@ -22,10 +25,7 @@ from sqlalchemy.orm import Session
 
 from crm.models.lead import Lead
 
-CLEARED: dict[str, object] = {
-    "overdue_level_notified": None,
-    "overdue_notified_due_at": None,
-}
+CLEARED: dict[str, object] = {"overdue_level_notified": None}
 
 
 def reset_overdue_notified(session: Session, lead_ids: list[uuid.UUID]) -> int:

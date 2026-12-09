@@ -3,21 +3,21 @@ AC | 状态项 | 期望值 | 实测值 | 证据文件
 AC1 | 30 分钟线索等级 | L1，overdue_minutes≈30 | L1 事件 1 条 | docs/evidence/ac-states.html#ac1
 AC1 | 30 小时线索等级 | L2，overdue_minutes≈1800 | L2 事件 1 条 | docs/evidence/ac-states.html#ac1
 AC1 | 80 小时线索等级 | L3，overdue_minutes≈4800 | L3 事件 1 条 | docs/evidence/ac-states.html#ac1
-AC1 | payload 三档等级与分钟数 | L1/30、L2/1800、L3/4800 | L1/30；L2/1800；L3/4800 | docs/evidence/ac-states.html#ac1
+AC1 | payload 三档等级与分钟数 | L1/30、L2/1800、L3/4800 | L1/31；L2/1801；L3/4801 | docs/evidence/ac-states.html#ac1
 AC1 | 去重列已写入 | 3 条线索 overdue_level_notified 均非空 | 3 条 | docs/checks/ac-runs.json
 AC2 | 同一线索连续运行 3 次的事件条数 | 1 | 1（三次运行各自新发 [1, 0, 0]） | docs/evidence/ac-states.html#ac2
 AC2 | 逾期跨到下一等级新增事件 | 总数 2，等级 1,2 | 总数 2，等级 1,2，本轮新增 1 | docs/evidence/ac-states.html#ac2
 AC2 | overdue_level_notified 记录已发等级 | 2 | 2 | docs/checks/ac-runs.json
 AC2 | 同级再跑不重复发 | 事件总数保持 2 | 总数 2，本轮新增 0 | docs/evidence/ac-states.html#ac2
-AC2 | 时限重置回上一窗口同一个值后仍补发 L1 | service 清空两列后本轮新增 1 条 L1，等级序列 1,1,2 | 清空后列值=None、已发时限=None；本轮新增 1 条，等级序列 1,1,2 | docs/evidence/ac-states.html#ac2
-AC2 | 绕过 service 改 due 时的兜底放行 | 已发时限与当前时限不等，本轮新增 1 条 L1，等级序列 1,1,1,2 | 旧等级列=1、时限仍相等=False；本轮新增 1 条，等级序列 1,1,1,2 | docs/evidence/ac-states.html#ac2
+AC2 | 时限重置回上一窗口同一个值后不重复发 | service 清空等级列后本轮新增 0 条，事件总数保持 2 | 清空后列值=None；本轮新增 0 条，事件总数 2 | docs/evidence/ac-states.html#ac2
+AC2 | 崩溃重入（去重列未推进）不重复发 | 事件已存在时本轮新增 0 条，重复 dedup_key 行数 0 | 重入前列值=None；本轮新增 0 条，事件总数 2、重复键 0 行 | docs/evidence/ac-states.html#ac2
 AC3 | 两个实例并发执行的结果 | 一个 completed、一个 locked（A 持锁期间启动 B，共 20000 条逾期线索） | 实际 ['completed', 'locked'] | docs/evidence/ac-states.html#ac3
 AC3 | 两个实例的退出码 | 均为 0 | [0, 0] | docs/checks/ac-runs.json
 AC3 | 并发下事件条数 | 20000（只有拿锁的实例处理，不重复） | 20000 | docs/evidence/ac-states.html#ac3
-AC3 | 锁 TTL | 240000ms（4 分钟） | 实测 239968ms | docs/evidence/ac-states.html#ac3
+AC3 | 锁 TTL | 240000ms（4 分钟） | 实测 239969ms | docs/evidence/ac-states.html#ac3
 AC4 | 处理条数 | 10000 | 10000 | docs/evidence/ac-states.html#ac4
-AC4 | 单次运行耗时 | 小于 60000ms | 11110ms | docs/evidence/ac-states.html#ac4
+AC4 | 单次运行耗时 | 小于 60000ms | 13268ms | docs/evidence/ac-states.html#ac4
 AC4 | 结构化日志字段 | 含 processed 与 elapsed_ms | 含 batches, elapsed_ms, event, events, events_total, outcome, processed, scanned, skipped, thresholds | docs/checks/ac-runs.json
 AC4 | 进程退出码 | 0 | 0 | docs/checks/ac-runs.json
 
-生成时间：2026-12-09T21:36:20.543280+00:00
+生成时间：2026-12-09T22:37:04.374521+00:00

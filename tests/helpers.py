@@ -26,16 +26,11 @@ def make_lead(
     status: str = "assigned",
     lead_id: uuid.UUID | None = None,
     notified: int | None = None,
-    notified_due_at: dt.datetime | None = None,
     due_at: dt.datetime | None = None,
     deleted: bool = False,
 ) -> dict[str, object]:
     if due_at is None and minutes_overdue is not None:
         due_at = FROZEN_NOW - dt.timedelta(minutes=minutes_overdue)
-    # notified 预置为「已在本时限发过」：notified_due_at 默认与 due 相同，
-    # 与「在哪个时限上发出的等级」一致，避免被误判成新时限。
-    if notified is not None and notified_due_at is None:
-        notified_due_at = due_at
     return {
         "id": lead_id or uuid.uuid4(),
         "org_id": ORG,
@@ -44,7 +39,6 @@ def make_lead(
         "status": status,
         "follow_up_due_at": due_at,
         "overdue_level_notified": notified,
-        "overdue_notified_due_at": notified_due_at,
         "created_at": FROZEN_NOW - dt.timedelta(days=7),
         "updated_at": FROZEN_NOW - dt.timedelta(days=7),
         "deleted_at": FROZEN_NOW if deleted else None,

@@ -38,13 +38,9 @@ class Lead(Base, OrgScopedMixin):
         DateTime(timezone=True), nullable=True
     )
     # 已发超时事件的等级：NULL 表示本跟进时限内尚未发过；1/2/3 对应 L1/L2/L3。
-    # 跟进时限被顺延或重置时，由 crm.leads.service 把这一列清空（工单要求的机制）。
+    # 跟进时限被顺延或重置时，由 crm.leads.service 把这一列清空（工单要求的机制），
+    # 新时限因此从 L1 重新计发。去重只依赖这一列 + 事件表的 dedup_key。
     overdue_level_notified: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
-    # 上面那个等级是在哪个 follow_up_due_at 上发出的：用于兜底识别「时限已被改写、
-    # 但调用方绕过了 service 没清空上一列」的情况。不单独充当去重依据。
-    overdue_notified_due_at: Mapped[dt.datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
 
     __table_args__ = (
         CheckConstraint(

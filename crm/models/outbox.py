@@ -32,8 +32,18 @@ class OutboxEvent(Base):
     published_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # 幂等键 "<lead_id>:<level>:<due_at>"：部分唯一索引 uq_crm_outbox_dedup
+    # 保证同一线索同一等级同一跟进时限只有一行，崩溃重入时由 ON CONFLICT DO NOTHING 吞掉。
+    dedup_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     __table_args__ = (
         Index("ix_crm_outbox_pending", "published_at", "created_at"),
         Index("ix_crm_outbox_type_created", "event_type", "created_at"),
+        Index(
+            "uq_crm_outbox_dedup",
+            "org_id",
+            "dedup_key",
+            unique=True,
+            postgresql_where=text("dedup_key IS NOT NULL"),
+        ),
     )

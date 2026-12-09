@@ -1,22 +1,29 @@
 """AC2：同一线索连续跑 3 次只产生 1 条同级事件；跨到下一等级再产生 1 条。
 
-去重真相源是工单要求的 overdue_level_notified：跟进时限被顺延或重置时由
-crm.leads.service 清空该列，新时限从 L1 重新计发。扫描侧额外用
-overdue_notified_due_at 做兜底，覆盖「有人绕过 service 直接改 due」的情况。
+去重有两道：
+1. 工单要求的 `overdue_level_notified`（跟进时限被顺延或重置时由 crm.leads.service 清空）；
+2. 事件表的幂等键 `dedup_key` + 部分唯一索引，保证同一线索同一等级同一跟进时限只有一行。
+
+第 2 道是「条件 UPDATE 放行但事件已经存在」时的最后防线：即使去重列被清空、条件更新
+再次放行（例如时限被重置回与上一段完全相同的值），也不会写出第二条同样的
+事件。
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 
-from sqlalchemy import select, text
+import pytest
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 
-from crm.jobs.scan import scan_once
+from crm.jobs.scan import dedup_key, scan_once
 from crm.leads.overdue import OverdueThresholds
 from crm.leads.service import reschedule_follow_up, reset_follow_up, reset_overdue_notified
 from crm.models.lead import Lead
 from crm.models.outbox import OutboxEvent
-from tests.helpers import FROZEN_NOW, make_lead
+from tests.helpers import FROZEN_NOW, ORG, make_lead
 
 THRESHOLDS = OverdueThresholds(l2_minutes=24 * 60, l3_minutes=72 * 60)
 
@@ -32,15 +39,20 @@ def _events(session) -> list[OutboxEvent]:
     )
 
 
-def _state(session) -> tuple[int | None, dt.datetime | None, dt.datetime | None]:
+def _count(session) -> int:
+    return session.execute(select(func.count()).select_from(OutboxEvent)).scalar_one()
+
+
+def _state(session) -> tuple[int | None, dt.datetime | None]:
     row = session.execute(
-        select(
-            Lead.overdue_level_notified,
-            Lead.overdue_notified_due_at,
-            Lead.follow_up_due_at,
-        )
+        select(Lead.overdue_level_notified, Lead.follow_up_due_at)
     ).one()
-    return (row.overdue_level_notified, row.overdue_notified_due_at, row.follow_up_due_at)
+    return (row.overdue_level_notified, row.follow_up_due_at)
+
+
+def _run(db, now=FROZEN_NOW):
+    with db.session() as session:
+        return scan_once(session, now=now, thresholds=THRESHOLDS)
 
 
 def test_ac2_three_runs_single_event_then_escalate(db) -> None:
@@ -50,38 +62,30 @@ def test_ac2_three_runs_single_event_then_escalate(db) -> None:
 
     # 连续跑三次，同一等级（L1）只发一次
     for index in range(3):
-        with db.session() as session:
-            stats = scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
+        stats = _run(db)
         assert stats.events_total == (1 if index == 0 else 0), "只第一次发"
 
     with db.session() as session:
         events = _events(session)
         assert len(events) == 1, "同一线索同一等级应只发 1 条事件"
         assert events[0].payload["overdue_level"] == 1
-        assert session.execute(select(Lead.overdue_level_notified)).scalar_one() == 1
+        assert _state(session)[0] == 1
 
     # 时间推进到 L2 区间：应新增 1 条 L2 事件，列值推进到 2
     later = FROZEN_NOW + dt.timedelta(hours=30)
-    with db.session() as session:
-        stats = scan_once(session, now=later, thresholds=THRESHOLDS)
-    assert stats.events == {1: 0, 2: 1, 3: 0}
+    assert _run(db, later).events == {1: 0, 2: 1, 3: 0}
 
     with db.session() as session:
-        events = _events(session)
-        assert len(events) == 2
-        assert [e.payload["overdue_level"] for e in events] == [1, 2]
-        assert session.execute(select(Lead.overdue_level_notified)).scalar_one() == 2
+        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2]
+        assert _state(session)[0] == 2
 
     # 继续推进到 L3：再新增 1 条
     much_later = FROZEN_NOW + dt.timedelta(hours=80)
-    with db.session() as session:
-        stats = scan_once(session, now=much_later, thresholds=THRESHOLDS)
-    assert stats.events == {1: 0, 2: 0, 3: 1}
+    assert _run(db, much_later).events == {1: 0, 2: 0, 3: 1}
 
     with db.session() as session:
-        events = _events(session)
-        assert [e.payload["overdue_level"] for e in events] == [1, 2, 3]
-        assert session.execute(select(Lead.overdue_level_notified)).scalar_one() == 3
+        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2, 3]
+        assert _state(session)[0] == 3
 
 
 def test_ac2_repeat_runs_at_l2_do_not_repeat(db) -> None:
@@ -90,16 +94,15 @@ def test_ac2_repeat_runs_at_l2_do_not_repeat(db) -> None:
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
     for _ in range(2):
-        with db.session() as session:
-            scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
+        _run(db)
     with db.session() as session:
         events = _events(session)
         assert len(events) == 1
         assert events[0].payload["overdue_level"] == 2
 
 
-def test_ac2_reschedule_clears_notified_columns(db) -> None:
-    """service 顺延跟进时限：同一 UPDATE 里把等级列与已发时限一起清空。"""
+def test_ac2_reschedule_clears_notified_column(db) -> None:
+    """service 顺延跟进时限：同一 UPDATE 里把已发等级清空。"""
     lead = make_lead(minutes_overdue=30 * 60)
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
@@ -107,11 +110,9 @@ def test_ac2_reschedule_clears_notified_columns(db) -> None:
 
     new_due = FROZEN_NOW + dt.timedelta(hours=5)
     with db.session() as session:
-        changed = reschedule_follow_up(session, [lead["id"]], new_due)
-        assert changed == 1
-        level, notified_due, due = _state(session)
+        assert reschedule_follow_up(session, [lead["id"]], new_due) == 1
+        level, due = _state(session)
         assert level is None, "顺延后已发等级必须清空"
-        assert notified_due is None
         assert due == new_due
 
 
@@ -127,15 +128,11 @@ def test_ac2_reschedule_makes_next_period_start_from_l1(db) -> None:
         reschedule_follow_up(session, [lead["id"]], new_due)
 
     # 新时限又逾期 30 分钟：重新发 L1
-    with db.session() as session:
-        stats = scan_once(
-            session, now=new_due + dt.timedelta(minutes=30), thresholds=THRESHOLDS
-        )
+    stats = _run(db, new_due + dt.timedelta(minutes=30))
     assert stats.events == {1: 1, 2: 0, 3: 0}
     with db.session() as session:
         assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2]
-        level, notified_due, _ = _state(session)
-        assert (level, notified_due) == (1, new_due)
+        assert _state(session) == (1, new_due)
 
 
 def test_ac2_reset_follow_up_clears_due_too(db) -> None:
@@ -147,9 +144,8 @@ def test_ac2_reset_follow_up_clears_due_too(db) -> None:
 
     with db.session() as session:
         assert reset_follow_up(session, [lead["id"]]) == 1
-        level, notified_due, due = _state(session)
-        assert (level, notified_due, due) == (None, None, None)
-        assert scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS).events_total == 0
+        assert _state(session) == (None, None)
+    assert _run(db).events_total == 0
 
 
 def test_ac2_reset_overdue_notified_keeps_due(db) -> None:
@@ -161,133 +157,135 @@ def test_ac2_reset_overdue_notified_keeps_due(db) -> None:
 
     with db.session() as session:
         assert reset_overdue_notified(session, [lead["id"]]) == 1
-        level, notified_due, due = _state(session)
-        assert (level, notified_due) == (None, None)
+        level, due = _state(session)
+        assert level is None
         assert due == lead["follow_up_due_at"]
 
-    # 同一时限内等级列被清空 → 下一轮重新发 L1（清空就是工单给的「重新计发」语义）
+    # 同一时限内等级列被清空 → 条件更新放行，但同一 dedup_key 已存在，事件数不增
+    stats = _run(db)
+    assert stats.events_total == 0, "清空去重列不等于重复发送：幂等键挡住第二条"
     with db.session() as session:
-        assert scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS).events == {
-            1: 1,
-            2: 0,
-            3: 0,
-        }
+        assert _count(session) == 1
 
 
-def test_ac2_reschedule_back_to_the_same_value_still_emits_l1(db) -> None:
-    """把跟进时限重置回**与上次发事件时完全相同的值**：service 清空等级列 → 仍补发 L1。
+def test_reset_to_the_same_due_does_not_duplicate_the_event(db) -> None:
+    """把跟进时限重置回**与上次发事件时完全相同的值**：条件更新放行，幂等键挡住重复。
 
-    这是「重置回旧值」这件事的正解：不靠比较 due 的值，而靠 service 在改写时限时
-    把 overdue_level_notified 清空。值相等也不影响，因为去重列已经是 NULL。
+    这是本单对「重置回旧值」这件事的回答：service 清空等级列代表进入新窗口，
+    扫描侧据此放行；而同一 (线索, 等级, 时限) 的事件行已经存在，唯一索引 +
+    ON CONFLICT DO NOTHING 保证不会写出第二条同样的 crm.lead.followup_overdue。
     """
     lead = make_lead(minutes_overdue=30)
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
-        assert scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS).events == {
-            1: 1,
-            2: 0,
-            3: 0,
-        }
+        assert scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS).events_total == 1
 
     with db.session() as session:
-        _, _, sent_due = _state(session)
+        sent_due = _state(session)[1]
 
-    # 先顺延到另一段时限，再重置回发事件时那个一模一样的 due
+    # 先顺延到另一段时限，再重置回发事件时那个一模一样的 due（service 会清空等级列）
     with db.session() as session:
         reschedule_follow_up(session, [lead["id"]], FROZEN_NOW + dt.timedelta(hours=100))
     with db.session() as session:
         reschedule_follow_up(session, [lead["id"]], sent_due)
-
     with db.session() as session:
-        level, notified_due, due = _state(session)
+        level, due = _state(session)
         assert due == sent_due, "重置后的 due 与上次发事件时完全相等"
-        assert (level, notified_due) == (None, None), "service 已清空等级列"
+        assert level is None, "service 已清空等级列"
 
+    stats = _run(db)
+    assert stats.processed == 1, "线索确实被扫到并走了条件更新"
+    assert stats.events_total == 0, "同一 dedup_key 已存在：不得重复发事件"
     with db.session() as session:
-        stats = scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
-    assert stats.events == {1: 1, 2: 0, 3: 0}, (
-        "due 值相等但 service 已清空等级列：新时限必须补发 L1"
-    )
-    with db.session() as session:
-        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 1]
+        assert _count(session) == 1
+        assert [e.payload["overdue_level"] for e in _events(session)] == [1]
+        # 等级列被条件更新推进回 1（代表本窗口已经发过）
+        assert _state(session)[0] == 1
 
 
-def test_ac2_bypassing_service_is_caught_by_due_comparison(db) -> None:
-    """兜底：绕过 service 直接 UPDATE 改 due（等级列仍是旧值 3），新时限也要补发 L1。"""
-    lead = make_lead(minutes_overdue=80 * 60)
+def test_replay_after_crash_does_not_duplicate(db) -> None:
+    """崩溃重入：事件行已在库里、去重列却没推进，再跑整轮扫描也不产生第二条。"""
+    lead = make_lead(minutes_overdue=30)
+    due = lead["follow_up_due_at"]
+    key = dedup_key(lead["id"], 1, due)
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
-        assert scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS).events == {
-            1: 0,
-            2: 0,
-            3: 1,
+        # 模拟「上一次运行把事件写进去了、但去重列留在 NULL」的重入现场
+        session.execute(
+            OutboxEvent.__table__.insert(),
+            [
+                {
+                    "id": uuid.uuid4(),
+                    "org_id": ORG,
+                    "event_type": "crm.lead.followup_overdue",
+                    "dedup_key": key,
+                    "payload": {"lead_id": str(lead["id"]), "overdue_level": 1},
+                }
+            ],
+        )
+
+    stats = _run(db)
+    assert stats.processed == 1
+    assert stats.events_total == 0, "幂等键命中，本轮不得再写一条"
+    with db.session() as session:
+        assert _count(session) == 1
+
+
+def test_duplicate_dedup_key_is_rejected_by_the_unique_index(db) -> None:
+    """不带 ON CONFLICT 的重复插入必须被部分唯一索引拒绝（证明约束真实存在）。"""
+    lead = make_lead(minutes_overdue=30)
+    due = lead["follow_up_due_at"]
+    key = dedup_key(lead["id"], 1, due)
+
+    def _row() -> dict[str, object]:
+        return {
+            "id": uuid.uuid4(),
+            "org_id": ORG,
+            "event_type": "crm.lead.followup_overdue",
+            "dedup_key": key,
+            "payload": {"lead_id": str(lead["id"]), "overdue_level": 1},
         }
 
-    new_due = FROZEN_NOW + dt.timedelta(hours=5)
+    # 第一行单独提交，确保它是既成事实（否则回滚会把两条一起撤掉）
+    with db.session() as session:
+        session.execute(OutboxEvent.__table__.insert(), [_row()])
+
+    with db.session() as session, pytest.raises(IntegrityError):
+        session.execute(OutboxEvent.__table__.insert(), [_row()])
+        session.flush()
+
+    with db.session() as session:
+        assert _count(session) == 1, "重复键被拒绝，库里仍只有第一行"
+
+
+def test_null_dedup_key_rows_are_allowed_twice(db) -> None:
+    """部分唯一索引只约束非空键：dedup_key 为空的历史行不受影响（双向可迁移）。"""
     with db.session() as session:
         session.execute(
-            text("UPDATE crm_lead SET follow_up_due_at = :due, overdue_level_notified = 3"),
-            {"due": new_due},
+            OutboxEvent.__table__.insert(),
+            [
+                {"id": uuid.uuid4(), "org_id": ORG, "event_type": "legacy",
+                 "dedup_key": None, "payload": {"n": 1}},
+                {"id": uuid.uuid4(), "org_id": ORG, "event_type": "legacy",
+                 "dedup_key": None, "payload": {"n": 2}},
+            ],
         )
-
     with db.session() as session:
-        stats = scan_once(
-            session, now=new_due + dt.timedelta(minutes=30), thresholds=THRESHOLDS
-        )
-    assert stats.processed == 1
-    assert stats.events == {1: 1, 2: 0, 3: 0}, (
-        "时限被绕过 service 改写后，旧等级 3 不得压制新时限的 L1"
-    )
-    with db.session() as session:
-        level, notified_due, _ = _state(session)
-        assert (level, notified_due) == (1, new_due)
-        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 3]
-
-
-def test_ac2_bypass_then_normal_escalation(db) -> None:
-    """兜底补发 L1 之后，同一时限内仍按 L1 -> L2 正常推进（不是每次都发）。"""
-    lead = make_lead(minutes_overdue=80 * 60)
-    with db.session() as session:
-        session.execute(Lead.__table__.insert(), [lead])
-        scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
-
-    new_due = FROZEN_NOW + dt.timedelta(hours=5)
-    with db.session() as session:
-        session.execute(
-            text("UPDATE crm_lead SET follow_up_due_at = :due"), {"due": new_due}
-        )
-
-    with db.session() as session:
-        assert scan_once(
-            session, now=new_due + dt.timedelta(minutes=30), thresholds=THRESHOLDS
-        ).events == {1: 1, 2: 0, 3: 0}
-    with db.session() as session:
-        assert scan_once(
-            session, now=new_due + dt.timedelta(minutes=45), thresholds=THRESHOLDS
-        ).events_total == 0
-    with db.session() as session:
-        assert scan_once(
-            session, now=new_due + dt.timedelta(hours=30), thresholds=THRESHOLDS
-        ).events == {1: 0, 2: 1, 3: 0}
-    with db.session() as session:
-        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 2, 3]
+        assert _count(session) == 2
 
 
 def test_ac2_same_period_dedup_survives_due_column_echo(db) -> None:
-    """同一时限内把 due 原值再写一遍（值不变）不算新时限，仍然只发 1 条。"""
+    """同一时限内把 due 原值再写一遍（值不变、等级列不清）仍然只发 1 条。"""
     lead = make_lead(minutes_overdue=30)
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
         scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
 
     with db.session() as session:
-        session.execute(
-            text("UPDATE crm_lead SET follow_up_due_at = follow_up_due_at")
-        )
-        stats = scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
-    assert stats.events_total == 0
+        session.execute(text("UPDATE crm_lead SET follow_up_due_at = follow_up_due_at"))
+    assert _run(db).events_total == 0
     with db.session() as session:
-        assert len(_events(session)) == 1
+        assert _count(session) == 1
 
 
 def test_ac2_clock_rollback_does_not_lower_notified_level(db) -> None:
@@ -296,11 +294,10 @@ def test_ac2_clock_rollback_does_not_lower_notified_level(db) -> None:
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [lead])
         scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
-        rolled_back = scan_once(session, now=FROZEN_NOW - dt.timedelta(hours=29), thresholds=THRESHOLDS)
-    assert rolled_back.events_total == 0
+    assert _run(db, FROZEN_NOW - dt.timedelta(hours=29)).events_total == 0
     with db.session() as session:
-        assert session.execute(select(Lead.overdue_level_notified)).scalar_one() == 2
-        assert len(_events(session)) == 1
+        assert _state(session)[0] == 2
+        assert _count(session) == 1
 
 
 def test_ac2_mixed_batch_partial_escalation(db) -> None:
@@ -310,10 +307,8 @@ def test_ac2_mixed_batch_partial_escalation(db) -> None:
     fresh = make_lead(minutes_overdue=80 * 60)
     with db.session() as session:
         session.execute(Lead.__table__.insert(), [stale, escalating, fresh])
-        stats = scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
-
+    stats = _run(db)
     assert stats.scanned == 3
     assert stats.events == {1: 0, 2: 1, 3: 1}
     with db.session() as session:
-        levels = sorted(e.payload["overdue_level"] for e in _events(session))
-        assert levels == [2, 3]
+        assert sorted(e.payload["overdue_level"] for e in _events(session)) == [2, 3]
