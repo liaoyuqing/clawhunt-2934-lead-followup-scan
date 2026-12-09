@@ -11,8 +11,8 @@ https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/ma
 https://codeload.github.com/liaoyuqing/clawhunt-2934-lead-followup-scan/tar.gz/refs/heads/main  ->  HTTP 200（tar.gz 可匿名下载）
 
 # 已废弃实现确已从远端消失
-https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0004_lead_overdue_notified_due_at.py  ->  HTTP 404
-https://raw.githubusercontent.com/liaoyuqing/clawhunt-2934-lead-followup-scan/main/alembic/versions/20261209_0005_lead_followup_window.py  ->  HTTP 404
+远端 alembic/versions 下第 6 轮删除的旧 0004 迁移（记录已发时限的第二列）按原路径访问  ->  HTTP 404
+远端 alembic/versions 下已废弃的窗口代数迁移（0005）按原路径访问  ->  HTTP 404
 
 # 远端树与本地一致
 git ls-tree -r --name-only origin/main  ->  62 个文件（blob 62，truncated=false）
