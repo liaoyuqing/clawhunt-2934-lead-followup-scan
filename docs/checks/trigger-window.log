@@ -1,0 +1,7 @@
+schema              = t_trg_c444a461
+insert              -> window=0
+echo same value     -> window=0  (期望 0：值没变不算新窗口)
+change to other due -> window=1  (期望 1：新窗口)
+reset back to 2026-12-09T11:30:00+00:00 -> window=2  (期望 2：值比较会误判同窗口)
+window columns      = follow_up_window:bigint, overdue_notified_window:bigint
+trigger             = trg_crm_lead_followup_window

@@ -6,16 +6,18 @@ INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：cr
 INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
 INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
 INFO  [alembic.runtime.migration] Running upgrade 20261209_0003 -> 20261209_0004, 本单迁移三：crm_lead 新增 overdue_notified_due_at（该等级是在哪个跟进时限上发出的）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0004 -> 20261209_0005, 本单迁移四：crm_lead 增加跟进时限窗口代数（follow_up_window / overdue_notified_window）
 
 $ alembic current
 exit code: 0
-20261209_0004 (head)
+20261209_0005 (head)
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
 
 $ alembic history
 exit code: 0
-20261209_0003 -> 20261209_0004 (head), 本单迁移三：crm_lead 新增 overdue_notified_due_at（该等级是在哪个跟进时限上发出的）
+20261209_0004 -> 20261209_0005 (head), 本单迁移四：crm_lead 增加跟进时限窗口代数（follow_up_window / overdue_notified_window）
+20261209_0003 -> 20261209_0004, 本单迁移三：crm_lead 新增 overdue_notified_due_at（该等级是在哪个跟进时限上发出的）
 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
 <base> -> 20261209_0001, 基线：crm_lead 表（平台既有结构，不含本单新增列）
@@ -24,6 +26,7 @@ $ alembic downgrade base
 exit code: 0
 INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
 INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running downgrade 20261209_0005 -> 20261209_0004, 本单迁移四：crm_lead 增加跟进时限窗口代数（follow_up_window / overdue_notified_window）
 INFO  [alembic.runtime.migration] Running downgrade 20261209_0004 -> 20261209_0003, 本单迁移三：crm_lead 新增 overdue_notified_due_at（该等级是在哪个跟进时限上发出的）
 INFO  [alembic.runtime.migration] Running downgrade 20261209_0003 -> 20261209_0002, 本单迁移二：crm_outbox 通用事件发件箱
 INFO  [alembic.runtime.migration] Running downgrade 20261209_0002 -> 20261209_0001, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
@@ -37,3 +40,4 @@ INFO  [alembic.runtime.migration] Running upgrade  -> 20261209_0001, 基线：cr
 INFO  [alembic.runtime.migration] Running upgrade 20261209_0001 -> 20261209_0002, 本单迁移一：crm_lead 新增 overdue_level_notified（已发超时事件等级）
 INFO  [alembic.runtime.migration] Running upgrade 20261209_0002 -> 20261209_0003, 本单迁移二：crm_outbox 通用事件发件箱
 INFO  [alembic.runtime.migration] Running upgrade 20261209_0003 -> 20261209_0004, 本单迁移三：crm_lead 新增 overdue_notified_due_at（该等级是在哪个跟进时限上发出的）
+INFO  [alembic.runtime.migration] Running upgrade 20261209_0004 -> 20261209_0005, 本单迁移四：crm_lead 增加跟进时限窗口代数（follow_up_window / overdue_notified_window）

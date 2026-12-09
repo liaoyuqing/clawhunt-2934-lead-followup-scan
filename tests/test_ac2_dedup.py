@@ -231,3 +231,105 @@ def test_ac2_mixed_batch_partial_escalation(db) -> None:
             e.payload["overdue_level"] for e in _events(session)
         )
         assert levels == [2, 3]
+
+def _window_state(session) -> tuple[int, int | None, int | None, dt.datetime | None]:
+    row = session.execute(
+        select(
+            Lead.follow_up_window,
+            Lead.overdue_notified_window,
+            Lead.overdue_level_notified,
+            Lead.overdue_notified_due_at,
+        )
+    ).one()
+    return (row.follow_up_window, row.overdue_notified_window,
+            row.overdue_level_notified, row.overdue_notified_due_at)
+
+
+def test_ac2_due_reset_to_a_previous_value_is_new_window(db) -> None:
+    """漏报回归（值比较的死角）：时限先被顺延、再被重置回**与上次发事件时完全相同的值**。
+
+    旧实现比较「记录的 due 与当前 due」：两者相等 → 判成同一窗口 → 新窗口的 L1 被压制。
+    值比较无法区分「值没变」与「被重置回旧值」；窗口代数只增不减，因此能正确识别。
+    """
+    lead = make_lead(minutes_overdue=30)
+    with db.session() as session:
+        session.execute(Lead.__table__.insert(), [lead])
+        assert scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS).events == {
+            1: 1, 2: 0, 3: 0,
+        }
+    with db.session() as session:
+        gen0, notified_gen0, level0, due0 = _window_state(session)
+        assert (gen0, notified_gen0, level0) == (0, 0, 1)
+
+    # 顺延到未来（代数 +1），再重置回与上次发事件时一模一样的 due（代数再 +1）
+    with db.session() as session:
+        session.execute(
+            text("UPDATE crm_lead SET follow_up_due_at = :due"),
+            {"due": FROZEN_NOW + dt.timedelta(hours=100)},
+        )
+    with db.session() as session:
+        session.execute(
+            text("UPDATE crm_lead SET follow_up_due_at = :due"), {"due": due0}
+        )
+    with db.session() as session:
+        gen2, notified_gen2, level2, due2 = _window_state(session)
+        assert gen2 == 2, "两次真实改写 follow_up_due_at 应把窗口代数推到 2"
+        assert (notified_gen2, level2) == (0, 1), "旧窗口的已发记录原样保留"
+        assert due2 == due0, "重置后的 due 与上次发事件时完全相等——正是值比较的死角"
+
+    # 30 分钟逾期 → 新窗口的 L1，必须补发
+    with db.session() as session:
+        stats = scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
+    assert stats.events == {1: 1, 2: 0, 3: 0}, (
+        "due 被重置回旧值时值比较会判成同一窗口而漏报；窗口代数应识别为新窗口并补发 L1"
+    )
+    with db.session() as session:
+        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 1]
+        gen3, notified_gen3, level3, _ = _window_state(session)
+        assert (gen3, notified_gen3, level3) == (2, 2, 1)
+
+
+def test_ac2_l3_then_reset_back_to_l1_window_value(db) -> None:
+    """已发 L3 → 时限顺延后补发 L1 → 再顺延并**重置回该 L1 窗口的 due 值**，仍要补发 L1。"""
+    lead = make_lead(minutes_overdue=80 * 60)
+    with db.session() as session:
+        session.execute(Lead.__table__.insert(), [lead])
+        assert scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS).events == {
+            1: 0, 2: 0, 3: 1,
+        }
+
+    # 第一次新窗口：顺延到未来，再走到 30 分钟逾期 → 补发 L1
+    with db.session() as session:
+        session.execute(
+            text("UPDATE crm_lead SET follow_up_due_at = :due"),
+            {"due": FROZEN_NOW - dt.timedelta(minutes=30)},
+        )
+    with db.session() as session:
+        assert scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS).events == {
+            1: 1, 2: 0, 3: 0,
+        }
+    with db.session() as session:
+        gen_a, notified_a, level_a, l1_due = _window_state(session)
+        assert (notified_a, level_a) == (gen_a, 1)
+
+    # 第二次新窗口：先顺延（代数 +1），再重置回上面那个 L1 窗口的 due 值（代数再 +1）
+    with db.session() as session:
+        session.execute(
+            text("UPDATE crm_lead SET follow_up_due_at = :due"),
+            {"due": FROZEN_NOW + dt.timedelta(hours=100)},
+        )
+    with db.session() as session:
+        session.execute(
+            text("UPDATE crm_lead SET follow_up_due_at = :due"), {"due": l1_due}
+        )
+
+    with db.session() as session:
+        stats = scan_once(session, now=FROZEN_NOW, thresholds=THRESHOLDS)
+    assert stats.events == {1: 1, 2: 0, 3: 0}, (
+        "时限被重置回旧窗口的值时，已发等级 1 不应压制新窗口的 L1"
+    )
+    with db.session() as session:
+        assert [e.payload["overdue_level"] for e in _events(session)] == [1, 1, 3]
+        gen_b, notified_b, level_b, _ = _window_state(session)
+        assert (notified_b, level_b) == (gen_b, 1)
+        assert gen_b == gen_a + 2

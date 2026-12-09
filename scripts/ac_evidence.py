@@ -284,6 +284,29 @@ def scenario_ac2(env: Env) -> None:
            f"本轮新增 {run['summary'].get('events_total')} 条，等级序列 {','.join(levels_after)}",
            "docs/evidence/ac-states.html#ac2")
 
+    # 第二个漏报回归（值比较的死角）：把时限先顺延、再重置回**上一窗口发事件时用的同一个值**。
+    # 只比较 due 值会判成「同一窗口」（值相等），窗口代数则 +2，必须再补发一条 L1。
+    sent_due = new_due
+    env.sql("update crm_lead set follow_up_due_at = :due where id = :id",
+            {"due": dt.datetime.now(dt.UTC) + dt.timedelta(hours=100), "id": lead_id})
+    env.sql("update crm_lead set follow_up_due_at = :due where id = :id",
+            {"due": sent_due, "id": lead_id})
+    same = env.sql(
+        "select follow_up_due_at = overdue_notified_due_at as same_value, "
+        "follow_up_window, overdue_notified_window from crm_lead where id = :id",
+        {"id": lead_id},
+    ).one()
+    run = run_job(env, "AC2 时限重置回上一窗口的同一个值")
+    levels_back = env.sql(
+        "select payload->>'overdue_level' from crm_outbox "
+        "order by payload->>'overdue_level'"
+    ).scalars().all()
+    record("AC2", "时限重置回上一窗口的同一个值后仍要补发 L1",
+           "due 与已发时相等但窗口代数前进：本轮新增 1 条 L1，等级序列 1,1,1,2",
+           f"due 与已发时相等={same[0]}、窗口代数={same[1]}、已发窗口代数={same[2]}；"
+           f"本轮新增 {run['summary'].get('events_total')} 条，等级序列 {','.join(levels_back)}",
+           "docs/evidence/ac-states.html#ac2")
+
 
 AC3_LEADS = 20000
 

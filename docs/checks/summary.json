@@ -13,12 +13,12 @@
     "processed": 10000,
     "events": 10000,
     "batches": 20,
-    "elapsed_ms": 9270
+    "elapsed_ms": 8374
   },
   "pytest_exit": 0,
-  "pytest_passed": 69,
+  "pytest_passed": 71,
   "pytest_failed": 0,
   "pytest_errors": 0,
-  "pytest_seconds": 140.49,
+  "pytest_seconds": 149.84,
   "sanitize_exit": 0
 }
